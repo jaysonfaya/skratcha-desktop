@@ -1,0 +1,7 @@
+build/
+dist/
+__pycache__/
+plugin/Content/_speech_src/
+build-*/
+shots/
+shots-win/

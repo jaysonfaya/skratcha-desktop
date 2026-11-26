@@ -1,0 +1,421 @@
+/* SKRATCHA Desktop (JJ DA PLUG): the plug-in around the MPC engine. See EngineProcessor.h. */
+#include "EngineProcessor.h"
+#include "skr_desktop.h"
+#include <cmath>
+#include <condition_variable>
+#include <cstring>
+#include <deque>
+#include <mutex>
+#if ! SKR_IS_FEED
+ #include <juce_audio_devices/juce_audio_devices.h>
+ #include "BinaryData.h"
+#endif
+
+juce::AudioProcessorEditor* createSkrEditor (EngineProcessor&);   /* SkratchaEditor.cpp / FeedEditor.cpp */
+
+namespace skr
+{
+juce::File baseDir()
+{
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("JJ DA PLUG").getChildFile ("SKRATCHA");
+}
+void log (const juce::String& line)
+{
+    static std::mutex m;   /* std, not JUCE: no static JUCE objects (hosts unload plug-ins in odd orders) */
+    std::lock_guard<std::mutex> g (m);
+    auto f = baseDir().getChildFile ("log.txt");
+    static bool first = true;
+    if (first) { first = false; if (f.getSize() > 400000) f.deleteFile(); }
+    f.getParentDirectory().createDirectory();
+    f.appendText (juce::Time::getCurrentTime().toString (true, true, true, true) + "  " + line + "\n", false, false, "\n");
+}
+std::string path8 (const juce::File& f) { return f.getFullPathName().replaceCharacter ('\\', '/').toStdString(); }
+}
+
+static void engineLog (const char* line) { skr::log (juce::String::fromUTF8 (line)); }
+
+#if ! SKR_IS_FEED
+/* ---- the SC6000M straight through the computer's MIDI ports (any DAW, independent of its routing) ---------------- */
+namespace
+{
+struct JucePorts final : skrdesk::MidiPorts, juce::MidiInputCallback
+{
+    std::unique_ptr<juce::MidiInput> in;
+    std::unique_ptr<juce::MidiOutput> out;
+    juce::String inId, devName;
+    std::mutex m;
+    std::condition_variable cv;
+    struct Msg { uint8_t b[3]; uint64_t t; };
+    std::deque<Msg> q;
+
+    ~JucePorts() override { close(); }
+
+    bool open (const std::string& want, std::string& log) override
+    {
+        close();
+        const juce::String w = juce::String::fromUTF8 (want.c_str());
+        for (auto& d : juce::MidiInput::getAvailableDevices())
+        {
+            if (! d.name.containsIgnoreCase (w)) continue;
+            in = juce::MidiInput::openDevice (d.identifier, this);
+            if (in == nullptr) { log += "MIDI-Eingang " + d.name.toStdString() + " ist belegt (haelt ihn die DAW?)\n"; continue; }
+            inId = d.identifier; devName = d.name;
+            in->start();
+            break;
+        }
+        if (in == nullptr) return false;
+        for (auto& d : juce::MidiOutput::getAvailableDevices())
+        {
+            if (! d.name.containsIgnoreCase (w)) continue;
+            out = juce::MidiOutput::openDevice (d.identifier);
+            if (out != nullptr) break;
+            log += "MIDI-Ausgang " + d.name.toStdString() + " ist belegt: kein Motor, keine LEDs\n";
+        }
+        skr::log ("SC6000M: " + devName + (out != nullptr ? " (Ein- und Ausgang)" : " (nur Eingang)"));
+        return true;
+    }
+    void close() override
+    {
+        if (in != nullptr) in->stop();
+        in.reset(); out.reset(); inId = {};
+    }
+    bool isOpen() const override { return in != nullptr; }
+    bool present (const std::string&) override
+    {
+        if (in == nullptr) return false;
+        for (auto& d : juce::MidiInput::getAvailableDevices()) if (d.identifier == inId) return true;
+        return false;
+    }
+    bool canSend() const override { return out != nullptr; }
+    bool send (uint8_t a, uint8_t b, uint8_t c) override
+    {
+        if (out == nullptr) return false;
+        out->sendMessageNow (juce::MidiMessage ((int) a, (int) b, (int) c));
+        return true;
+    }
+    void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& msg) override
+    {
+        const auto* d = msg.getRawData();
+        const int n = msg.getRawDataSize();
+        if (n < 2 || n > 3 || d[0] < 0x80 || d[0] >= 0xF0) return;   /* channel messages only (no clock, no sysex) */
+        Msg x; x.b[0] = d[0]; x.b[1] = d[1]; x.b[2] = n > 2 ? d[2] : 0; x.t = skrdesk::steadyNs();
+        std::lock_guard<std::mutex> g (m);
+        if (q.size() < 20000) q.push_back (x);
+        cv.notify_all();
+    }
+    int read (int waitMs, const std::function<void (uint8_t, uint8_t, uint8_t, uint64_t)>& fn) override
+    {
+        std::deque<Msg> take;
+        {
+            std::unique_lock<std::mutex> lk (m);
+            if (q.empty() && waitMs > 0) cv.wait_for (lk, std::chrono::milliseconds (waitMs));
+            take.swap (q);
+        }
+        for (auto& x : take) fn (x.b[0], x.b[1], x.b[2], x.t);
+        return (int) take.size();
+    }
+    std::string name() const override { return devName.toStdString(); }
+};
+skrdesk::MidiPorts* makePorts() { return new JucePorts(); }
+}
+
+/* the built-in records (plugin/Content/Samples) go to Documents/JJ DA PLUG/SKRATCHA/Content/Samples */
+static void unpackSamples()
+{
+    auto dir = skr::baseDir().getChildFile ("Content").getChildFile ("Samples");
+    dir.createDirectory();
+    for (int i = 0; i < BinaryData::namedResourceListSize; i++)
+    {
+        juce::String fn (BinaryData::originalFilenames[i]);
+        if (! fn.endsWithIgnoreCase (".wav")) continue;
+        auto f = dir.getChildFile (fn);
+        int sz = 0;
+        if (auto* d = BinaryData::getNamedResource (BinaryData::namedResourceList[i], sz))
+            if (! f.existsAsFile() || f.getSize() != (juce::int64) sz) f.replaceWithData (d, (size_t) sz);
+    }
+}
+#endif
+
+/* ---- EngineParam ------------------------------------------------------------------------------------------------ */
+static juce::String pid (mpc::Plugin& e, int i) { return juce::String::fromUTF8 (e.param (i).id.c_str()); }
+
+EngineParam::EngineParam (EngineProcessor& o, int i)
+    : juce::AudioProcessorParameterWithID (juce::ParameterID { pid (*o.eng, i), 1 }, juce::String::fromUTF8 (o.eng->param (i).name.c_str())),
+      index (i), owner (o) {}
+float EngineParam::getValue() const { return owner.eng->getNormalised (index); }
+void EngineParam::setValue (float v) { owner.eng->setNormalised (index, v); }
+float EngineParam::getDefaultValue() const { const auto& p = owner.eng->param (index); return p.toNormalised (p.def); }
+juce::String EngineParam::getName (int maxLen) const { return juce::String::fromUTF8 (owner.eng->param (index).name.c_str()).substring (0, maxLen); }
+juce::String EngineParam::getLabel() const { return juce::String::fromUTF8 (owner.eng->param (index).unit.c_str()); }
+juce::String EngineParam::getText (float v, int maxLen) const
+{
+    const auto& p = owner.eng->param (index);
+    std::string s;
+    const float plain = p.toPlain (v);
+    if (! owner.eng->formatValue (index, plain, s)) s = p.display (plain);
+    return juce::String::fromUTF8 (s.c_str()).substring (0, juce::jmax (1, maxLen));
+}
+float EngineParam::getValueForText (const juce::String& t) const
+{
+    const auto& p = owner.eng->param (index);
+    if (p.kind == mpc::Param::Kind::Choice)
+    {
+        for (size_t k = 0; k < p.choices.size(); ++k) if (t.equalsIgnoreCase (juce::String::fromUTF8 (p.choices[k].c_str()))) return p.toNormalised ((float) k);
+        return getValue();
+    }
+    if (p.kind == mpc::Param::Kind::Bool) return (t.equalsIgnoreCase ("on") || t.getIntValue() != 0) ? 1.0f : 0.0f;
+    return p.toNormalised (t.retainCharacters ("-+0123456789.").getFloatValue());
+}
+int EngineParam::getNumSteps() const
+{
+    const auto& p = owner.eng->param (index);
+    if (p.kind == mpc::Param::Kind::Bool) return 2;
+    if (p.kind == mpc::Param::Kind::Choice) return juce::jmax (2, (int) p.choices.size());
+    if (p.kind == mpc::Param::Kind::Int) return juce::jmax (2, (int) std::lround (p.max - p.min) + 1);
+    return AudioProcessorParameter::getDefaultNumParameterSteps();
+}
+bool EngineParam::isDiscrete() const { return owner.eng->param (index).kind != mpc::Param::Kind::Float; }
+bool EngineParam::isBoolean() const { return owner.eng->param (index).kind == mpc::Param::Kind::Bool; }
+bool EngineParam::isAutomatable() const { return owner.eng->param (index).automatable; }
+juce::StringArray EngineParam::getAllValueStrings() const
+{
+    const auto& p = owner.eng->param (index);
+    juce::StringArray a;
+    if (p.kind == mpc::Param::Kind::Choice) for (auto& c : p.choices) a.add (juce::String::fromUTF8 (c.c_str()));
+    return a;
+}
+
+/* ---- EngineProcessor -------------------------------------------------------------------------------------------- */
+juce::AudioProcessor::BusesProperties EngineProcessor::buses()
+{
+#if SKR_IS_FEED
+    return BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                                                  .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
+#else
+    return BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true);
+#endif
+}
+
+EngineProcessor::EngineProcessor() : juce::AudioProcessor (buses())
+{
+    skrdesk::setLogSink (&engineLog);
+    mpc::desktop::setPluginFolder (skr::path8 (skr::baseDir()));
+    skr::baseDir().getChildFile ("My Samples").createDirectory();
+#if ! SKR_IS_FEED
+    static std::once_flag once;
+    std::call_once (once, [] { unpackSamples(); skrdesk::setMidiPortsFactory (&makePorts); });
+#endif
+    eng.reset (mpcDesktopCreate());
+    mpc::DesktopHost h;
+    h.ctx = this; h.automate = &hAutomate; h.updateDisplay = &hUpdate; h.getTime = &hTime;
+    eng->attachDesktopHost (h);
+    nParams = eng->numParams();
+    dirtyWords = (nParams + 31) / 32;
+    dirty.reset (new std::atomic<uint32_t>[(size_t) dirtyWords]);
+    for (int w = 0; w < dirtyWords; ++w) dirty[w].store (0);
+    for (int i = 0; i < eng->numParams(); ++i)
+    {
+        auto* p = new EngineParam (*this, i);
+        hostParams.push_back (p);
+        addParameter (p);
+    }
+    skr::log (juce::String (JucePlugin_Name) + " " + JucePlugin_VersionString + " geladen (" + juce::SystemStats::getOperatingSystemName() + ", "
+              + juce::PluginHostType().getHostDescription() + ", " + juce::String (eng->numParams()) + " Parameter)");
+    startTimerHz (30);
+}
+
+EngineProcessor::~EngineProcessor()
+{
+    stopTimer();
+    delete eng.get();   /* joins the engine's threads (they may still report: hAutomate does not touch eng) */
+    eng.release();
+}
+
+const juce::String EngineProcessor::getName() const { return JucePlugin_Name; }
+bool EngineProcessor::acceptsMidi() const { return eng->info().isInstrument || eng->info().wantsMidi; }
+double EngineProcessor::getTailLengthSeconds() const { return 0.0; }
+
+bool EngineProcessor::isBusesLayoutSupported (const BusesLayout& l) const
+{
+    if (l.getMainOutputChannelSet() != juce::AudioChannelSet::stereo()) return false;
+#if SKR_IS_FEED
+    return l.getMainInputChannelSet() == juce::AudioChannelSet::stereo();
+#else
+    return true;
+#endif
+}
+
+void EngineProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    maxChunk = juce::jlimit (32, 4096, samplesPerBlock > 0 ? samplesPerBlock : 512);
+    eng->internalSetSampleRate (sampleRate > 1000.0 ? sampleRate : 44100.0);
+    eng->internalSetBlockSize (maxChunk);
+    eng->internalResume();
+    zero.assign ((size_t) 4096, 0.0f);
+    skr::log ("prepare " + juce::String (sampleRate, 0) + " Hz, Block " + juce::String (samplesPerBlock));
+}
+
+bool EngineProcessor::hTime (void* ctx, mpc::Transport& t)
+{
+    auto* self = static_cast<EngineProcessor*> (ctx);
+    if (! self->havePos) return false;
+    const auto& p = self->lastPos;
+    t.playing = p.getIsPlaying(); t.recording = p.getIsRecording(); t.cycling = p.getIsLooping();
+    if (auto b = p.getBpm()) { t.tempoValid = true; t.bpm = *b; }
+    if (auto q = p.getPpqPosition()) { t.ppqValid = true; t.ppqPos = *q; }
+    if (auto bs = p.getPpqPositionOfLastBarStart()) t.barStartPpq = *bs;
+    if (auto lp = p.getLoopPoints()) { t.cycleStartPpq = lp->ppqStart; t.cycleEndPpq = lp->ppqEnd; }
+    if (auto ts = p.getTimeSignature()) { t.timeSigNumerator = ts->numerator; t.timeSigDenominator = ts->denominator; }
+    if (auto s = p.getTimeInSamples()) t.samplePos = (double) *s;
+    return true;
+}
+
+void EngineProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    havePos = false;
+    if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) { lastPos = *pos; havePos = true; }
+    const int total = buffer.getNumSamples();
+    const int outs = juce::jmin (2, buffer.getNumChannels());
+    for (int c = 2; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, total);
+    if (outs < 2) { buffer.clear(); return; }
+
+    /* MIDI from the screen first (at the start of the block) */
+    {
+        int s1, n1, s2, n2;
+        uiFifo.prepareToRead (uiFifo.getNumReady(), s1, n1, s2, n2);
+        for (int k = 0; k < n1; ++k) { auto e = uiBuf[s1 + k]; e.sampleOffset = 0; eng->internalAddMidi (e); }
+        for (int k = 0; k < n2; ++k) { auto e = uiBuf[s2 + k]; e.sampleOffset = 0; eng->internalAddMidi (e); }
+        uiFifo.finishedRead (n1 + n2);
+    }
+    auto it = midi.cbegin();
+    for (int pos = 0; pos < total;)
+    {
+        const int n = juce::jmin (maxChunk, total - pos);
+        for (; it != midi.cend(); ++it)
+        {
+            const auto md = *it;
+            if (md.samplePosition >= pos + n) break;
+            const auto* d = md.data;
+            if (md.numBytes < 1 || md.numBytes > 3 || d[0] >= 0xF0) continue;   /* channel messages */
+            mpc::MidiEvent e;
+            e.sampleOffset = juce::jlimit (0, n - 1, md.samplePosition - pos);
+            e.size = (uint8_t) md.numBytes;
+            for (int k = 0; k < md.numBytes; ++k) e.data[k] = d[k];
+            eng->internalAddMidi (e);
+        }
+        float* o[2] = { buffer.getWritePointer (0, pos), buffer.getWritePointer (1, pos) };
+#if SKR_IS_FEED
+        float* in[2] = { o[0], o[1] };   /* insert: in place */
+        eng->internalProcess (in, o, n);
+#else
+        eng->internalProcess (nullptr, o, n);
+#endif
+        pos += n;
+    }
+    midi.clear();
+}
+
+/* the engine reports a parameter (its reporter thread): the timer passes it on */
+void EngineProcessor::hAutomate (void* ctx, int index, float)
+{
+    auto* self = static_cast<EngineProcessor*> (ctx);
+    /* (not eng->numParams(): while the engine shuts down its threads, eng is already null) */
+    if (index < 0 || index >= self->nParams) return;
+    self->dirty[index >> 5].fetch_or (1u << (index & 31), std::memory_order_relaxed);
+}
+void EngineProcessor::hUpdate (void* ctx) { static_cast<EngineProcessor*> (ctx)->displayUpdate.store (true); }
+
+void EngineProcessor::timerCallback()
+{
+    bool any = false;
+    for (int w = 0; w < dirtyWords; ++w)
+    {
+        uint32_t bits = dirty[w].exchange (0u, std::memory_order_relaxed);
+        if (bits == 0) continue;
+        any = true;
+        for (int b = 0; b < 32; ++b)
+        {
+            if (! (bits & (1u << b))) continue;
+            const int i = w * 32 + b;
+            if (i < (int) hostParams.size() && eng->param (i).automatable && ! inSetState.load())
+                hostParams[(size_t) i]->sendValueChangedMessageToListeners (eng->getNormalised (i));
+        }
+    }
+    if (any) uiChanges.fetch_add (1);
+    if (displayUpdate.exchange (false)) updateHostDisplay (ChangeDetails().withProgramChanged (true));
+}
+
+int EngineProcessor::paramIndex (const std::string& name) const
+{
+    for (int i = 0; i < eng->numParams(); ++i) if (eng->param (i).name == name) return i;
+    return -1;
+}
+juce::String EngineProcessor::text (int index)
+{
+    if (index < 0 || index >= eng->numParams()) return {};
+    return juce::String::fromUTF8 (eng->displayText (index).c_str());
+}
+void EngineProcessor::gestureBegin (int i) { if (i >= 0 && i < (int) hostParams.size() && eng->param (i).automatable) hostParams[(size_t) i]->beginChangeGesture(); }
+void EngineProcessor::gestureEnd (int i) { if (i >= 0 && i < (int) hostParams.size() && eng->param (i).automatable) hostParams[(size_t) i]->endChangeGesture(); }
+void EngineProcessor::setFromUi (int i, float v)
+{
+    if (i < 0 || i >= (int) hostParams.size()) return;
+    v = juce::jlimit (0.0f, 1.0f, v);
+    if (eng->param (i).automatable) hostParams[(size_t) i]->setValueNotifyingHost (v);
+    else eng->setNormalised (i, v);
+    uiChanges.fetch_add (1);
+}
+void EngineProcessor::uiMidi (const mpc::MidiEvent& e)
+{
+    const juce::SpinLock::ScopedLockType g (uiWrite);
+    int s1, n1, s2, n2;
+    uiFifo.prepareToWrite (1, s1, n1, s2, n2);
+    if (n1 > 0) uiBuf[s1] = e; else if (n2 > 0) uiBuf[s2] = e;
+    uiFifo.finishedWrite (n1 + n2);
+}
+
+int EngineProcessor::getNumPrograms() { return eng->numPrograms(); }
+int EngineProcessor::getCurrentProgram() { return eng->currentProgram(); }
+const juce::String EngineProcessor::getProgramName (int i) { return juce::String::fromUTF8 (eng->programName (i)); }
+void EngineProcessor::setCurrentProgram (int i)
+{
+    if (i < 0 || i >= eng->numPrograms()) return;
+    eng->setProgram (i);
+    for (int w = 0; w < dirtyWords; ++w) dirty[w].store (0xffffffffu);
+}
+
+void EngineProcessor::getStateInformation (juce::MemoryBlock& dest)
+{
+    const std::vector<uint8_t>& s = eng->internalSaveState();   /* the MPC's chunk, unchanged */
+    dest.append (s.data(), s.size());
+}
+void EngineProcessor::setStateInformation (const void* data, int size)
+{
+    if (data == nullptr || size < 12) return;
+    inSetState.store (true);
+    const bool ok = eng->internalLoadState (static_cast<const uint8_t*> (data), (size_t) size);
+    inSetState.store (false);
+    skr::log (ok ? "Projekt geladen (" + juce::String (size) + " Bytes)" : "Projekt-State nicht lesbar");
+    uiChanges.fetch_add (1);
+}
+
+juce::File EngineProcessor::presetDir() const { return skr::baseDir().getChildFile ("Presets"); }
+bool EngineProcessor::savePreset (const juce::File& f)
+{
+    f.getParentDirectory().createDirectory();
+    const std::vector<uint8_t>& s = eng->internalSaveState();
+    return f.replaceWithData (s.data(), s.size());
+}
+bool EngineProcessor::loadPreset (const juce::File& f)
+{
+    juce::MemoryBlock mb;
+    if (! f.loadFileAsData (mb) || mb.getSize() < 12) return false;
+    const bool ok = eng->internalLoadState (static_cast<const uint8_t*> (mb.getData()), mb.getSize());
+    for (int w = 0; w < dirtyWords; ++w) dirty[w].store (0xffffffffu);
+    return ok;
+}
+
+juce::AudioProcessorEditor* EngineProcessor::createEditor() { return createSkrEditor (*this); }
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new EngineProcessor(); }

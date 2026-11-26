@@ -1,0 +1,178 @@
+# SKRATCHA Desktop (JJ DA PLUG): builds SKRATCHA and SKRATCHA FEED for Windows, macOS and Linux, runs the tests and puts
+# the ZIPs on the release page desktop-v<VERSION>:
+#   SKRATCHA-Desktop-<VERSION>-Windows.zip   VST3, VST2 (SKRATCHA.dll + SKRATCHA FEED.dll for MPC 2), Standalone
+#   SKRATCHA-Desktop-<VERSION>-macOS.zip     VST3, AU, VST2, Standalone (Universal, ad hoc signed)
+#   SKRATCHA-Desktop-<VERSION>-Linux.zip     VST3, Standalone
+# The MPC version stays in jaysonfaya/skratcha; the linux job checks that the MPC build of these sources is unchanged
+# (preprocessed token stream equal to the reference commit) and that projects move between the MPC and the desktop.
+name: Build SKRATCHA Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+env:
+  VERSION: 1.0.0
+  MPC_REF: 251b696147c802c72e9aab5a65e20a3ef2310573
+  SDK_REF: febd2ca5bd9eb16c4a412837196e145566bc981b
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: MPC reference (jaysonfaya/skratcha 2.9.2) and the official MPC Plugin SDK
+        run: |
+          git clone -q https://github.com/jaysonfaya/skratcha ref && git -C ref checkout -q $MPC_REF
+          git clone -q https://github.com/inmusic-software/mpc-plugin-builder-sdk sdk && git -C sdk checkout -q $SDK_REF
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build xvfb libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libxcomposite-dev libxext-dev libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev
+      - name: The MPC build is unchanged
+        run: desktop/tools_check_mpc_same.sh sdk/framework ref
+      - name: Engine tests (sanitizers, real time, emulated SC6000M)
+        run: |
+          cmake -S desktop -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DSKR_TESTS=ON -DSKR_PLUGIN=OFF -DSKR_SANITIZE=ON
+          cmake --build build-asan
+          ./build-asan/skr_engine_test /tmp/skr_engine
+          ./build-asan/skr_live_test /tmp/skr_live 48000 512
+          ./build-asan/skr_live_test /tmp/skr_live 192000 4096
+          g++ -std=c++17 -O2 -fPIC -shared -fvisibility=hidden -w -I sdk/framework -I plugin/src plugin/src/SKRATCHA.cpp -o skratcha_mpc.so -lpthread
+          MPC_PLUGIN_FOLDER=/tmp/skr_mpc ./build-asan/skr_mpc_state_test ./skratcha_mpc.so /tmp/skr_state
+      - name: Build
+        run: |
+          cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKR_TESTS=ON -DSKR_VST2=ON
+          cmake --build build
+      - name: Host tests (VST3, VST2) and screenshots
+        run: |
+          A=build/Skratcha_artefacts/Release; F=build/SkratchaFeed_artefacts/Release
+          xvfb-run -a -s "-screen 0 1920x1080x24" ./build/skr_host_test_artefacts/Release/skr_host_test "$A/VST3/SKRATCHA.vst3" "$F/VST3/SKRATCHA FEED.vst3"
+          xvfb-run -a ./build/skr_vst2_test "$A/VST/libSKRATCHA.so"
+          xvfb-run -a ./build/skr_vst2_test "$F/VST/libSKRATCHA FEED.so" feed
+          xvfb-run -a -s "-screen 0 1920x1080x24" ./build/skr_ui_shot_artefacts/Release/skr_ui_shot shots
+      - name: Package
+        run: |
+          D="dist/SKRATCHA Desktop $VERSION Linux"
+          mkdir -p "$D/VST3" "$D/Standalone"
+          cp -r "build/Skratcha_artefacts/Release/VST3/SKRATCHA.vst3" "build/SkratchaFeed_artefacts/Release/VST3/SKRATCHA FEED.vst3" "$D/VST3/"
+          cp "build/Skratcha_artefacts/Release/Standalone/SKRATCHA" "$D/Standalone/"
+          cp desktop/LIESMICH.md desktop/LICENSE-THIRD-PARTY.md "$D/"
+          cd dist && zip -qry "SKRATCHA-Desktop-$VERSION-Linux.zip" "SKRATCHA Desktop $VERSION Linux"
+          cd .. && zip -qj "dist/SKRATCHA-Desktop-$VERSION-Screenshots.zip" shots/*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.zip
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S desktop -B build -G "Visual Studio 17 2022" -A x64 -DSKR_VST2=ON -DSKR_TESTS=ON
+          cmake --build build --config Release --parallel
+      - name: Host test (VST3) and screenshots
+        run: |
+          & "build/skr_host_test_artefacts/Release/skr_host_test.exe" "build/Skratcha_artefacts/Release/VST3/SKRATCHA.vst3" "build/SkratchaFeed_artefacts/Release/VST3/SKRATCHA FEED.vst3"
+          if ($LASTEXITCODE -ne 0) { throw "host test failed" }
+          & "build/skr_ui_shot_artefacts/Release/skr_ui_shot.exe" shots-win
+          if ($LASTEXITCODE -ne 0) { throw "screenshots failed" }
+          Get-Content "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\log.txt" -Tail 20
+      - name: The DLLs need no C++ runtime DLL (MSVCP140 / VCRUNTIME140), MPC 2 crash protection
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1
+          foreach ($dll in @("build/Skratcha_artefacts/Release/VST/SKRATCHA.dll", "build/SkratchaFeed_artefacts/Release/VST/SKRATCHA FEED.dll")) {
+            $deps = & $dumpbin.FullName /dependents $dll
+            $deps
+            if ($deps -match "MSVCP140|VCRUNTIME140") { throw "$dll still needs the shared C++ runtime" }
+            $exp = & $dumpbin.FullName /exports $dll
+            if (-not ($exp -match "VSTPluginMain")) { throw "$dll does not export VSTPluginMain" }
+          }
+      - name: Package
+        shell: pwsh
+        run: |
+          $d = "dist/SKRATCHA Desktop $env:VERSION Windows"
+          New-Item -ItemType Directory -Force -Path "$d/VST3", "$d/VST2 (MPC 2)", "$d/Standalone" | Out-Null
+          Copy-Item -Recurse "build/Skratcha_artefacts/Release/VST3/SKRATCHA.vst3" "$d/VST3/"
+          Copy-Item -Recurse "build/SkratchaFeed_artefacts/Release/VST3/SKRATCHA FEED.vst3" "$d/VST3/"
+          Copy-Item "build/Skratcha_artefacts/Release/VST/SKRATCHA.dll" "$d/VST2 (MPC 2)/"
+          Copy-Item "build/SkratchaFeed_artefacts/Release/VST/SKRATCHA FEED.dll" "$d/VST2 (MPC 2)/"
+          Copy-Item "build/Skratcha_artefacts/Release/Standalone/SKRATCHA.exe" "$d/Standalone/"
+          Copy-Item desktop/LIESMICH.md, desktop/LICENSE-THIRD-PARTY.md $d
+          Compress-Archive -Path $d -DestinationPath "dist/SKRATCHA-Desktop-$env:VERSION-Windows.zip"
+          New-Item -ItemType Directory -Force -Path "sym" | Out-Null
+          Get-ChildItem -Recurse build -Include "SKRATCHA*.pdb" | Copy-Item -Destination "sym"
+          Copy-Item "build/Skratcha_artefacts/Release/VST/SKRATCHA.dll" "sym/"
+          Compress-Archive -Path "sym/*" -DestinationPath "dist/SKRATCHA-Desktop-$env:VERSION-Windows-symbols.zip"
+          Compress-Archive -Path "shots-win/*" -DestinationPath "dist/SKRATCHA-Desktop-$env:VERSION-Screenshots-Windows.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.zip
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (Universal)
+        run: |
+          brew install ninja
+          cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKR_VST2=ON -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          cmake --build build
+      - name: Sign (ad hoc) and check the AUs
+        run: |
+          A="build/Skratcha_artefacts/Release"; F="build/SkratchaFeed_artefacts/Release"
+          for b in "$A/VST3/SKRATCHA.vst3" "$A/AU/SKRATCHA.component" "$A/VST/SKRATCHA.vst" "$A/Standalone/SKRATCHA.app" \
+                   "$F/VST3/SKRATCHA FEED.vst3" "$F/AU/SKRATCHA FEED.component" "$F/VST/SKRATCHA FEED.vst"; do
+            codesign --force --deep -s - "$b"
+          done
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$A/AU/SKRATCHA.component" "$F/AU/SKRATCHA FEED.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu JJsK JJdp
+          auval -v aufx JJkF JJdp
+      - name: Package
+        run: |
+          A="build/Skratcha_artefacts/Release"; F="build/SkratchaFeed_artefacts/Release"
+          D="dist/SKRATCHA Desktop $VERSION macOS"
+          mkdir -p "$D"
+          cp -R "$A/VST3/SKRATCHA.vst3" "$A/AU/SKRATCHA.component" "$A/VST/SKRATCHA.vst" "$A/Standalone/SKRATCHA.app" "$D/"
+          cp -R "$F/VST3/SKRATCHA FEED.vst3" "$F/AU/SKRATCHA FEED.component" "$F/VST/SKRATCHA FEED.vst" "$D/"
+          cp desktop/LIESMICH.md desktop/LICENSE-THIRD-PARTY.md "$D/"
+          cd dist && ditto -c -k --sequesterRsrc --keepParent "SKRATCHA Desktop $VERSION macOS" "SKRATCHA-Desktop-$VERSION-macOS.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.zip
+
+  release:
+    needs: [linux, windows, macos]
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Publish desktop-v${{ env.VERSION }}
+        run: |
+          find dl -name "*.zip" -exec mv {} . \;
+          ls -la *.zip
+          TAG="desktop-v$VERSION"
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "SKRATCHA Desktop $VERSION" --target "$GITHUB_SHA" \
+              --notes "SKRATCHA + SKRATCHA FEED: VST3, VST2 (for MPC 2 on Windows), AU and Standalone. Installation: LIESMICH.md in every ZIP."
+          gh release upload "$TAG" *.zip -R "$GITHUB_REPOSITORY" --clobber

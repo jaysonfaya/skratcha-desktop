@@ -1,0 +1,18 @@
+{
+  "_comment": "Not used: the hand-made skin in skins/ (tools/ui2.py) is copied as is.",
+  "pages": [
+    {
+      "name": "DECK",
+      "controls": [
+        "Crossfader",
+        "Fader Curve",
+        "Strip Range",
+        "Level",
+        "A Pitch",
+        "B Pitch",
+        "A Volume",
+        "B Volume"
+      ]
+    }
+  ]
+}

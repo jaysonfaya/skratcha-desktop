@@ -1,0 +1,17 @@
+{
+  "name": "SKRATCHA",
+  "manufacturer": "JJ DA PLUG",
+  "version": "2.9.2",
+  "format": "vst2",
+  "kind": "instrument",
+  "uid": "JJsK",
+  "numInputs": 0,
+  "numOutputs": 2,
+  "category": "Sampler",
+  "file32": "VST/skratcha-arm32.so",
+  "file64": "VST/skratcha-arm64.so",
+  "description": "SKRATCHA 2.0: two scratch turntables (3 styles: direct drive, battle, belt drive) with a real LP, 8 sample slots per deck, battle crossfader with adjustable curve, drive browser and a scratch teacher with lessons, demo and live feedback. Scratch with the touch strip. By JJ DA PLUG.",
+  "author": "JJ DA PLUG",
+  "url": "",
+  "license": "MIT"
+}
