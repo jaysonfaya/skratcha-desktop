@@ -176,12 +176,20 @@ int EngineParam::getNumSteps() const
 }
 bool EngineParam::isDiscrete() const { return owner.eng->param (index).kind != mpc::Param::Kind::Float; }
 bool EngineParam::isBoolean() const { return owner.eng->param (index).kind == mpc::Param::Kind::Bool; }
-bool EngineParam::isAutomatable() const { return owner.eng->param (index).automatable; }
+/* The "current deck" controls (the screen's DECK page) mirror deck A or B: the engine keeps both equal, so the host
+   automates "A ..." / "B ..." instead (unambiguous) and sees these as read-only displays. */
+static bool isDeckMirror (const std::string& id)
+{
+    static const char* ids[] = { "cplay", "cspeed", "cpitch", "cprange", "cstart", "cbrake", "con", "crev", "cloop", "cslot", "cstyle", "cvol" };
+    for (auto* m : ids) if (id == m) return true;
+    return false;
+}
+bool EngineParam::isAutomatable() const { const auto& p = owner.eng->param (index); return p.automatable && ! isDeckMirror (p.id); }
 /* the MPC's "fixed" parameters (displays, LEDs, texts, screen helpers) are read-only for the host (AU: MeterReadOnly);
    the screen still sets them directly, and the project state (MPC chunk) holds them */
 juce::AudioProcessorParameter::Category EngineParam::getCategory() const
 {
-    return owner.eng->param (index).automatable ? genericParameter : otherMeter;
+    return isAutomatable() ? genericParameter : otherMeter;
 }
 juce::StringArray EngineParam::getAllValueStrings() const
 {
@@ -344,7 +352,7 @@ void EngineProcessor::timerCallback()
         {
             if (! (bits & (1u << b))) continue;
             const int i = w * 32 + b;
-            if (i < (int) hostParams.size() && eng->param (i).automatable && ! inSetState.load())
+            if (i < (int) hostParams.size() && hostParams[(size_t) i]->isAutomatable() && ! inSetState.load())
                 hostParams[(size_t) i]->sendValueChangedMessageToListeners (eng->getNormalised (i));
         }
     }
@@ -362,13 +370,13 @@ juce::String EngineProcessor::text (int index)
     if (index < 0 || index >= eng->numParams()) return {};
     return juce::String::fromUTF8 (eng->displayText (index).c_str());
 }
-void EngineProcessor::gestureBegin (int i) { if (i >= 0 && i < (int) hostParams.size() && eng->param (i).automatable) hostParams[(size_t) i]->beginChangeGesture(); }
-void EngineProcessor::gestureEnd (int i) { if (i >= 0 && i < (int) hostParams.size() && eng->param (i).automatable) hostParams[(size_t) i]->endChangeGesture(); }
+void EngineProcessor::gestureBegin (int i) { if (i >= 0 && i < (int) hostParams.size() && hostParams[(size_t) i]->isAutomatable()) hostParams[(size_t) i]->beginChangeGesture(); }
+void EngineProcessor::gestureEnd (int i) { if (i >= 0 && i < (int) hostParams.size() && hostParams[(size_t) i]->isAutomatable()) hostParams[(size_t) i]->endChangeGesture(); }
 void EngineProcessor::setFromUi (int i, float v)
 {
     if (i < 0 || i >= (int) hostParams.size()) return;
     v = juce::jlimit (0.0f, 1.0f, v);
-    if (eng->param (i).automatable) hostParams[(size_t) i]->setValueNotifyingHost (v);
+    if (hostParams[(size_t) i]->isAutomatable()) hostParams[(size_t) i]->setValueNotifyingHost (v);
     else eng->setNormalised (i, v);
     uiChanges.fetch_add (1);
 }
