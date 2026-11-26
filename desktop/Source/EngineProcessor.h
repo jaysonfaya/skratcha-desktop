@@ -40,6 +40,7 @@ public:
     bool isDiscrete() const override;
     bool isBoolean() const override;
     bool isAutomatable() const override;
+    Category getCategory() const override;
     juce::StringArray getAllValueStrings() const override;
     const int index;
 private:

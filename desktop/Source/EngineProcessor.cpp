@@ -177,6 +177,12 @@ int EngineParam::getNumSteps() const
 bool EngineParam::isDiscrete() const { return owner.eng->param (index).kind != mpc::Param::Kind::Float; }
 bool EngineParam::isBoolean() const { return owner.eng->param (index).kind == mpc::Param::Kind::Bool; }
 bool EngineParam::isAutomatable() const { return owner.eng->param (index).automatable; }
+/* the MPC's "fixed" parameters (displays, LEDs, texts, screen helpers) are read-only for the host (AU: MeterReadOnly);
+   the screen still sets them directly, and the project state (MPC chunk) holds them */
+juce::AudioProcessorParameter::Category EngineParam::getCategory() const
+{
+    return owner.eng->param (index).automatable ? genericParameter : otherMeter;
+}
 juce::StringArray EngineParam::getAllValueStrings() const
 {
     const auto& p = owner.eng->param (index);

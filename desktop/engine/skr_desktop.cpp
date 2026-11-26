@@ -8,7 +8,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <mutex>
 #include <system_error>
+#include <vector>
 
 #if defined(_WIN32)
   #ifndef NOMINMAX
@@ -240,6 +242,10 @@ uint64_t steadyNs()
 
 // ---- shared memory -----------------------------------------------------------------------------------------
 #if defined(_WIN32)
+// The handle stays open while the view is mapped: Windows removes the NAME of a mapping when its last handle closes
+// (even if views remain), and then the other plug-in could not open it.
+static std::mutex gShmMutex;
+static std::vector<std::pair<void*, HANDLE>> gShmHandles;
 void* shmMap(int channel, size_t size, bool create)
 {
     const std::wstring name = L"Local\\skratcha_desk_" + std::to_wstring(channel);
@@ -250,10 +256,19 @@ void* shmMap(int channel, size_t size, bool create)
         h = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, name.c_str());
     if (h == nullptr) return nullptr;
     void* p = MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, size);
-    CloseHandle(h);   // the view keeps the mapping alive
+    if (p == nullptr) { CloseHandle(h); return nullptr; }
+    std::lock_guard<std::mutex> lk(gShmMutex);
+    gShmHandles.push_back({p, h});
     return p;
 }
-void shmUnmap(void* p, size_t) { if (p != nullptr) UnmapViewOfFile(p); }
+void shmUnmap(void* p, size_t)
+{
+    if (p == nullptr) return;
+    UnmapViewOfFile(p);
+    std::lock_guard<std::mutex> lk(gShmMutex);
+    for (size_t i = 0; i < gShmHandles.size(); ++i)
+        if (gShmHandles[i].first == p) { CloseHandle(gShmHandles[i].second); gShmHandles.erase(gShmHandles.begin() + (long)i); break; }
+}
 void shmRemove(int) {}
 #else
 static std::string shmName(int channel) { return "/skratcha_desk_" + std::to_string(channel); }
