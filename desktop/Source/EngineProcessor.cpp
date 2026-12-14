@@ -143,7 +143,7 @@ EngineParam::EngineParam (EngineProcessor& o, int i)
     : juce::AudioProcessorParameterWithID (juce::ParameterID { pid (*o.eng, i), 1 }, juce::String::fromUTF8 (o.eng->param (i).name.c_str())),
       index (i), owner (o) {}
 float EngineParam::getValue() const { return owner.eng->getNormalised (index); }
-void EngineParam::setValue (float v) { owner.eng->setNormalised (index, v); }
+void EngineParam::setValue (float v) { owner.eng->setNormalised (index, v); owner.engineValueSet (index, v); }
 float EngineParam::getDefaultValue() const { const auto& p = owner.eng->param (index); return p.toNormalised (p.def); }
 juce::String EngineParam::getName (int maxLen) const { return juce::String::fromUTF8 (owner.eng->param (index).name.c_str()).substring (0, maxLen); }
 juce::String EngineParam::getLabel() const { return juce::String::fromUTF8 (owner.eng->param (index).unit.c_str()); }
@@ -233,9 +233,17 @@ EngineProcessor::EngineProcessor() : juce::AudioProcessor (buses())
         hostParams.push_back (p);
         addParameter (p);
     }
-    skr::log (juce::String (JucePlugin_Name) + " " + JucePlugin_VersionString + " geladen (" + juce::SystemStats::getOperatingSystemName() + ", "
-              + juce::PluginHostType().getHostDescription() + ", " + juce::String (eng->numParams()) + " Parameter)");
-    startTimerHz (30);
+    jogIndex = paramIndex ("Platter");
+    scratchIndex = paramIndex ("Scratch");
+    {
+        const juce::String hp = juce::PluginHostType::getHostPath();
+        const juce::String exe = juce::File (hp).getFileNameWithoutExtension();
+        mpcHost = exe.startsWithIgnoreCase ("MPC") || juce::SystemStats::getEnvironmentVariable ("SKR_MPC_HOST", {}) == "1"
+               || skr::baseDir().getChildFile ("mpc-host.txt").existsAsFile();
+        skr::log (juce::String (JucePlugin_Name) + " " + JucePlugin_VersionString + " geladen (" + juce::SystemStats::getOperatingSystemName() + ", Host "
+                  + hp + (mpcHost ? " = MPC-Software: Touchscreen-Modus" : "") + ", " + juce::String (eng->numParams()) + " Parameter)");
+    }
+    startTimerHz (mpcHost ? 60 : 30);
 }
 
 EngineProcessor::~EngineProcessor()
@@ -352,11 +360,15 @@ void EngineProcessor::timerCallback()
         {
             if (! (bits & (1u << b))) continue;
             const int i = w * 32 + b;
-            if (i < (int) hostParams.size() && hostParams[(size_t) i]->isAutomatable() && ! inSetState.load())
+            /* MPC 2 draws the touchscreen from the values it is told about: there the displays (label, strobe,
+               texts, LEDs) are reported too; other hosts only get the sound parameters */
+            if (i < (int) hostParams.size() && (mpcHost || hostParams[(size_t) i]->isAutomatable()) && ! inSetState.load()
+                && i != jogIndex && i != scratchIndex)
                 hostParams[(size_t) i]->sendValueChangedMessageToListeners (eng->getNormalised (i));
         }
     }
     if (any) uiChanges.fetch_add (1);
+    touchReport();
     if (displayUpdate.exchange (false)) updateHostDisplay (ChangeDetails().withProgramChanged (true));
 }
 
@@ -377,9 +389,46 @@ void EngineProcessor::setFromUi (int i, float v)
     if (i < 0 || i >= (int) hostParams.size()) return;
     v = juce::jlimit (0.0f, 1.0f, v);
     if (hostParams[(size_t) i]->isAutomatable()) hostParams[(size_t) i]->setValueNotifyingHost (v);
-    else eng->setNormalised (i, v);
+    else { eng->setNormalised (i, v); engineValueSet (i, v); }
     uiChanges.fetch_add (1);
 }
+/* Platter / Scratch: the engine plays each value at its arrival time (desktopCommand 3/4) */
+void EngineProcessor::engineValueSet (int i, float v)
+{
+    if (i < 0 || (i != jogIndex && i != scratchIndex) || inSetState.load()) return;
+    const auto& p = eng->param (i);
+    eng->desktopCommand (i == jogIndex ? 3 : 4, (double) p.toPlain (v));
+    touchStats (juce::Time::getMillisecondCounterHiRes());
+}
+
+void EngineProcessor::touchStats (double now)
+{
+    const juce::SpinLock::ScopedLockType g (touchLock);
+    if (tCount > 0 && now - tLast < 250.0)
+    {
+        const double gap = now - tLast;
+        gapMin = juce::jmin (gapMin, gap); gapMax = juce::jmax (gapMax, gap);
+    }
+    else { tFirst = now; tCount = 0; gapMin = 1e9; gapMax = 0; }
+    tLast = now; ++tCount;
+}
+
+/* after a gesture (400 ms quiet): how often did the touch arrive? -> log.txt (the measure for touch accuracy) */
+void EngineProcessor::touchReport()
+{
+    juce::String line;
+    {
+        const juce::SpinLock::ScopedLockType g (touchLock);
+        if (tCount < 4 || juce::Time::getMillisecondCounterHiRes() - tLast < 400.0) return;
+        const double len = tLast - tFirst;
+        line << "TOUCH: " << tCount << " Werte in " << juce::String (len / 1000.0, 2) << " s = "
+             << juce::String (len > 0 ? (tCount - 1) * 1000.0 / len : 0.0, 0) << " pro Sekunde, Abstand "
+             << juce::String (gapMin, 1) << " bis " << juce::String (gapMax, 1) << " ms";
+        tCount = 0;
+    }
+    skr::log (line);
+}
+
 void EngineProcessor::uiMidi (const mpc::MidiEvent& e)
 {
     const juce::SpinLock::ScopedLockType g (uiWrite);

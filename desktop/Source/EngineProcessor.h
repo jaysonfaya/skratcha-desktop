@@ -88,6 +88,11 @@ public:
     bool loadPreset (const juce::File& f);
     juce::File presetDir() const;
 
+    /* MPC 2 (the MPC software on the computer, MPC Live as controller): the touchscreen shows our skin (the PC
+       skin in C:\ProgramData\Akai\MPC\Synths) and needs every display value (label, strobe, texts) reported */
+    bool hostIsMpc() const { return mpcHost; }
+    void engineValueSet (int index, float normalised);         /* every value from the host or the screen */
+
     std::atomic<float> uiScale { 0.0f };
     std::atomic<int> uiTab { 0 };
 
@@ -107,6 +112,14 @@ private:
     mpc::MidiEvent uiBuf[512];
     juce::SpinLock uiWrite;
     std::atomic<bool> inSetState { false };
+    bool mpcHost = false;
+    int jogIndex = -1, scratchIndex = -1;
+    /* touch measurement (message thread / host thread): gaps between the values of one gesture */
+    juce::SpinLock touchLock;
+    double tFirst = 0, tLast = 0, gapMin = 1e9, gapMax = 0;
+    int tCount = 0;
+    void touchStats (double nowMs);
+    void touchReport();
 
     static BusesProperties buses();
     void timerCallback() override;

@@ -3,6 +3,9 @@
 #   SKRATCHA-Desktop-<VERSION>-Windows.zip   VST3, VST2 (SKRATCHA.dll + SKRATCHA FEED.dll for MPC 2), Standalone
 #   SKRATCHA-Desktop-<VERSION>-macOS.zip     VST3, AU, VST2, Standalone (Universal, ad hoc signed)
 #   SKRATCHA-Desktop-<VERSION>-Linux.zip     VST3, Standalone
+#   SKRATCHA-<VERSION>-MPC2-Touchscreen.zip  folder "JJ DA PLUG - VST - SKRATCHA" for C:\ProgramData\Akai\MPC\Synths:
+#                                            SKRATCHA.dll + version.xml + Plugin Skins (skin in the MPC 2.x shape), so MPC 2.15
+#                                            shows the turntable on the touchscreen of an MPC in controller mode
 # The MPC version stays in jaysonfaya/skratcha; the linux job checks that the MPC build of these sources is unchanged
 # (preprocessed token stream equal to the reference commit) and that projects move between the MPC and the desktop.
 name: Build SKRATCHA Desktop
@@ -16,7 +19,7 @@ permissions:
   contents: write
 
 env:
-  VERSION: 1.0.0
+  VERSION: 1.1.0
   MPC_REF: 251b696147c802c72e9aab5a65e20a3ef2310573
   SDK_REF: febd2ca5bd9eb16c4a412837196e145566bc981b
 
@@ -50,6 +53,10 @@ jobs:
         run: |
           cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKR_TESTS=ON -DSKR_VST2=ON
           cmake --build build
+      - name: Touch scratching (timestamped platter path against a simulated finger, real time)
+        run: ./build/skr_touch_test /tmp/skr_touch
+      - name: Skin for MPC 2.x (layout must stay identical)
+        run: python3 desktop/tools/skin_2x.py plugin/skins/TUI.json /tmp/TUI2x.json
       - name: Host tests (VST3, VST2) and screenshots
         run: |
           A=build/Skratcha_artefacts/Release; F=build/SkratchaFeed_artefacts/Release
@@ -116,6 +123,21 @@ jobs:
           Copy-Item "build/Skratcha_artefacts/Release/VST/SKRATCHA.dll" "sym/"
           Compress-Archive -Path "sym/*" -DestinationPath "dist/SKRATCHA-Desktop-$env:VERSION-Windows-symbols.zip"
           Compress-Archive -Path "shots-win/*" -DestinationPath "dist/SKRATCHA-Desktop-$env:VERSION-Screenshots-Windows.zip"
+      - name: Package for MPC 2 touchscreen (JJ DA PLUG - VST - SKRATCHA)
+        shell: pwsh
+        run: |
+          $top = "mpc2/SKRATCHA $env:VERSION MPC2 Touchscreen"
+          $p = "$top/JJ DA PLUG - VST - SKRATCHA"
+          New-Item -ItemType Directory -Force -Path "$p/Plugin Skins" | Out-Null
+          Copy-Item "build/Skratcha_artefacts/Release/VST/SKRATCHA.dll" "$p/"
+          Copy-Item "plugin/skins/*.png" "$p/Plugin Skins/"
+          python desktop/tools/skin_2x.py plugin/skins/TUI.json "$p/Plugin Skins/TUI.json"
+          if ($LASTEXITCODE -ne 0) { throw "skin_2x failed" }
+          $xml = "<?xml version='1.0' encoding='utf-8'?>`n<plugincontent version=`"1.0`">`n  <identifier>jjdaplug.vst.skratcha</identifier>`n  <version>$env:VERSION.0</version>`n</plugincontent>`n"
+          [IO.File]::WriteAllText("$PWD/$p/version.xml", $xml, (New-Object Text.UTF8Encoding($false)))
+          Copy-Item desktop/MPC2-TOUCHSCREEN.md "$top/LIESMICH.md"
+          Copy-Item "build/SkratchaFeed_artefacts/Release/VST/SKRATCHA FEED.dll" "$top/"
+          Compress-Archive -Path $top -DestinationPath "dist/SKRATCHA-$env:VERSION-MPC2-Touchscreen.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: windows

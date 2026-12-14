@@ -6,7 +6,7 @@
 #   cmake -S desktop -B build -DCMAKE_BUILD_TYPE=Release       (JUCE is fetched, or -DJUCE_DIR=<checkout>)
 #   cmake --build build --config Release
 cmake_minimum_required(VERSION 3.22)
-project(SkratchaDesktop VERSION 1.0.0 LANGUAGES C CXX)
+project(SkratchaDesktop VERSION 1.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 cmake_policy(SET CMP0091 NEW)
@@ -56,6 +56,8 @@ skr_engine(feed_engine ${ROOT}/feed/src/SKRATCHAFEED.cpp ${ROOT}/feed/src)
 if(SKR_TESTS)
   add_executable(skr_engine_test test/engine_test.cpp)
   target_link_libraries(skr_engine_test PRIVATE skr_engine)
+  add_executable(skr_touch_test test/touch_test.cpp)
+  target_link_libraries(skr_touch_test PRIVATE skr_engine)
   # FEED + SKRATCHA in one test program: FEED's factory gets another name
   add_library(feed_engine_t STATIC ${ROOT}/feed/src/SKRATCHAFEED.cpp)
   target_compile_definitions(feed_engine_t PRIVATE SKR_DESKTOP=1 _USE_MATH_DEFINES mpcDesktopCreate=mpcDesktopCreateFeed)

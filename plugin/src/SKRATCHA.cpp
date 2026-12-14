@@ -553,6 +553,60 @@ public:
             }
             else if (mh == 2) { mouseHold_ = false; if (MD.handActive && handSrc_ == kSrcJog) letGo(MD); }
         }
+        // touches from the host / screen (desktopCommand 3/4): each at its arrival time, mapped one block late onto
+        // this block like the SC6000M frames; the record glides from touch to touch over the measured gap
+        {
+            const uint64_t nowNs = skrdesk::steadyNs();
+            const uint64_t winStart = touchBlockNs_ != 0 && nowNs > touchBlockNs_ ? touchBlockNs_ : nowNs - (uint64_t)(ctx.numFrames / sr_ * 1e9);
+            const double winLen = std::max(1.0, (double)(nowNs - winStart));
+            touchBlockNs_ = nowNs;
+            uint32_t r = touchR_.load(std::memory_order_relaxed);
+            const uint32_t w = touchW_.load(std::memory_order_acquire);
+            for (; r != w; ++r)
+            {
+                const TouchRec t = touch_[r & (kTouchN - 1)];
+                deskTouchSeen_ = true;
+                const double frac = mpc::clamp(((double)t.ns - (double)winStart) / winLen, 0.0, 1.0);
+                const double arrival = blockClock_ + frac * (double)ctx.numFrames;
+                const double gap = touchLastClock_ < 0.0 ? 1e12 : arrival - touchLastClock_;
+                // A finger is sampled at a steady rate, the transport (USB, the MPC software) adds jitter. So the
+                // touches are put on a learned steady clock: the expected time (last + interval), pulled slowly
+                // towards the arrival; the record glides over one interval from touch to touch = steady speed.
+                if (gap < 0.12 * sr_ && touchInterval_ > 0.0)
+                {
+                    touchInterval_ += (mpc::clamp(gap, 0.25 * touchInterval_, 4.0 * touchInterval_) - touchInterval_) * 0.08;
+                    double tt = touchLastClock_ + touchInterval_;
+                    tt += (arrival - tt) * 0.15;
+                    tt = mpc::clamp(tt, arrival - touchInterval_, arrival + 0.25 * touchInterval_);
+                    eventClock_ = std::max(tt, touchLastClock_ + 1.0);
+                    touchGlide_ = mpc::clamp(touchInterval_, 0.001 * sr_, 0.06 * sr_);
+                }
+                else
+                {   // the first touch of a gesture (or after a pause): at its arrival, at once; the interval is learned
+                    if (gap < 0.12 * sr_) touchInterval_ = gap;
+                    eventClock_ = arrival;
+                    touchGlide_ = 1.0;
+                }
+                touchLastClock_ = eventClock_;
+                // the glide starts at the block start: it ends one interval after the touch's own place in the block
+                touchGlide_ += std::max(0.0, eventClock_ - blockClock_);
+                if (t.kind == 3)
+                {
+                    double d = (double)t.value - (double)lastJog_;
+                    while (d > 180.0) d -= 360.0;
+                    while (d < -180.0) d += 360.0;
+                    lastJog_ = t.value;
+                    if (std::fabs(d) > 1e-6) jogEvent(d / 360.0);
+                }
+                else
+                {
+                    lastScratch_ = t.value;
+                    stripEvent((double)t.value * 0.02 - 1.0, kSrcScratch);
+                }
+                touchGlide_ = 0.0;
+            }
+            touchR_.store(r, std::memory_order_release);
+        }
 #endif
         // seq path: the SC6000M as read by SKRATCHA's own sequencer client (independent of the track's MIDI input)
         seqActive_ = seqLive_.load(std::memory_order_acquire);
@@ -748,9 +802,20 @@ public:
         return 0.0;
     }
     // 1 = the mouse holds the record on the screen (1) / lets go (0); moving it turns the "Platter" parameter
+    // 3 = the "Platter" value (degrees) / 4 = the "Scratch" value (percent) has just been set by the host or the
+    //     screen (a touch on the MPC's touchscreen through MPC 2, the mouse): stamped with its arrival time, it is
+    //     played at its own place in the audio, gliding over the measured gap between touches (no steps)
     void desktopCommand(int what, double value) override
     {
         if (what == 1) mouseHoldReq_.store(value > 0.5 ? 1 : 2, std::memory_order_release);
+        else if (what == 3 || what == 4)
+        {
+            const uint32_t w = touchW_.load(std::memory_order_relaxed);
+            if (w - touchR_.load(std::memory_order_acquire) >= kTouchN) return;   // full: the value still arrives as a parameter
+            TouchRec& t = touch_[w & (kTouchN - 1)];
+            t.ns = skrdesk::steadyNs(); t.value = (float)value; t.kind = what;
+            touchW_.store(w + 1, std::memory_order_release);
+        }
     }
 #endif
 
@@ -1413,6 +1478,11 @@ private:
     void pollParamHands(int frames)
     {
         const float s = get(kScratch);
+#if defined(SKR_DESKTOP)
+        // once the shell delivers Platter / Scratch with their arrival time (desktopCommand 3/4), the values are
+        // played from there; reading them here as well would play a touch twice, once too early
+        if (deskTouchSeen_) { lastScratch_ = s; lastJog_ = get(kJog); }
+#endif
         if (std::fabs(s - lastScratch_) > 1e-6f) { lastScratch_ = s; stripEvent((double)s * 0.02 - 1.0, kSrcScratch); }
         const float j = get(kJog);
         if (std::fabs(j - lastJog_) > 1e-6f)
@@ -1533,7 +1603,11 @@ private:
         if (dt > 0.0 && dt < 0.025 * sr_)
             eventInterval_ += (mpc::clamp(dt, 0.0003 * sr_, 0.006 * sr_) - eventInterval_) * 0.3;   // glide at most 6 ms
         D.rawTarget = raw;
+#if defined(SKR_DESKTOP)
+        const double glide = touchGlide_ > 0.0 ? touchGlide_ : (dt > 0.0 && dt < 0.025 * sr_) ? std::max(1.0, eventInterval_) : 1.0;
+#else
         const double glide = (dt > 0.0 && dt < 0.025 * sr_) ? std::max(1.0, eventInterval_) : 1.0;
+#endif
         D.interpLeft = (int)std::lround(glide);
         D.interpStep = (D.rawTarget - D.handTarget) / (double)D.interpLeft;
     }
@@ -3530,6 +3604,13 @@ private:
     uint64_t lastBlockNs_ = 0;
     std::atomic<float> calCps_{0.0f};                 // measured counts per second of the free-running motor
 #if defined(SKR_DESKTOP)
+    struct TouchRec { uint64_t ns = 0; float value = 0.0f; int kind = 0; };
+    static constexpr uint32_t kTouchN = 512;
+    TouchRec touch_[kTouchN];
+    std::atomic<uint32_t> touchW_{0}, touchR_{0};
+    uint64_t touchBlockNs_ = 0;
+    double touchLastClock_ = -1.0, touchInterval_ = 0.0, touchGlide_ = 0.0;
+    bool deskTouchSeen_ = false;
     std::atomic<int> mouseHoldReq_{0};
     bool mouseHold_ = false;
     std::atomic<float> calFps_{0.0f};                 // measured platter frames per second (the SC6000M's clock)
