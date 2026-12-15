@@ -1,82 +1,72 @@
-# SKRATCHA 1.1.0 auf dem MPC-Touchscreen (MPC 2.15, Controller-Modus) – JJ DA PLUG
+# SKRATCHA 1.2.0 auf dem MPC-Touchscreen (MPC 2.15, Controller-Modus) – JJ DA PLUG
 
 Mit diesem Paket zeigt MPC 2.15 am PC die SKRATCHA-Oberfläche auf dem Touchscreen der MPC (z. B. MPC Live im
-Controller-Modus), genau wie auf der Live III: Deck, Teller, Pads, Crossfader, Browser, LIVE, SC6000M, LERNEN, SETUP.
-Du scratchst die Platte direkt mit dem Finger auf dem Teller.
+Controller-Modus), genau wie auf der Live III, und du scratchst die Platte mit dem Finger auf dem Teller.
 
 Im ZIP:
-- `JJ DA PLUG - VST - SKRATCHA\` → kommt nach `C:\ProgramData\Akai\MPC\Synths\`
-  - `SKRATCHA.dll` (VST2, 64 Bit)
-  - `version.xml`
-  - `Plugin Skins\` (Oberfläche: TUI.json im Format von MPC 2.x und alle Bilder)
-- `SKRATCHA FEED.dll` (optional, Effekt für LIVE; hat keine eigene Touch-Oberfläche)
+- `JJ DA PLUG - VST - SKRATCHA\` = die **Oberfläche** (`version.xml` + `Plugin Skins\`) und darin `SKRATCHA.dll`.
+  Die Oberfläche gehört nach `C:\ProgramData\Akai\MPC\Synths\`. MPC 2 findet sie dort über den Namen, egal wo die
+  DLL liegt. Die DLL kommt in deinen VST2-Ordner (auf deinem Plugin-Laufwerk), den MPC 2 scannt.
+- `SKRATCHA FEED.dll` (optional, Effekt für LIVE).
 
-## Installation (Schritt für Schritt)
+## Wie der Touch funktioniert
 
-1. MPC 2 **beenden**.
-2. ZIP entpacken, z. B. nach `Downloads`. Dort liegt der Ordner `SKRATCHA 1.1.0 MPC2 Touchscreen`.
-3. **PowerShell als Administrator** öffnen (Startmenü → „PowerShell“ → Rechtsklick → „Als Administrator ausführen“).
-4. Diese Zeilen kopieren und einfügen. Sie legen zuerst eine Sicherung an und kopieren dann den Ordner:
+- Der Teller ist auf dem MPC-2-Screen ein **XY-Feld** (MPC 2.15 dreht den Drehregler-Teller der Live III nicht).
+  SKRATCHA rechnet aus der Fingerposition den Winkel und dreht die Platte mit.
+- Finger aufsetzen = die Platte wird gegriffen (springt nicht). Finger drehen = scratchen. Finger weg = nach 120 ms
+  lässt die Hand los und der Motor läuft weiter. Platte festhalten: **HOLD**-Pad.
+- In der Mitte des Tellers ist der Winkel ungenau: am Rand (auf dem Vinyl) drehen.
+- MPC 2 schickt den Finger nur in Paketen (etwa alle 53 ms, 2–4 Punkte). SKRATCHA verteilt die Punkte wieder
+  gleichmäßig. Dadurch läuft die Platte ruhig mit, etwa 60 ms hinter dem Finger.
+- **Dreht die Platte falsch herum?** Leere Datei `touch-richtung-umdrehen.txt` in
+  `Dokumente\JJ DA PLUG\SKRATCHA\` anlegen (bei OneDrive: `OneDrive\Dokumente\...`), SKRATCHA neu laden.
+- Messung: Nach jedem Scratch steht in `Dokumente\JJ DA PLUG\SKRATCHA\log.txt` eine Zeile `TOUCH: ...`.
+
+## Installation (Schritt für Schritt, PowerShell als Administrator, MPC 2 vorher schließen)
+
+1. ZIP herunterladen (landet in `Downloads`).
+2. Diese Zeilen einfügen (jede Zeile einzeln geht auch). Sie entpacken das ZIP und suchen deine bisherige
+   SKRATCHA.dll auf dem Laufwerk:
 
 ```powershell
-$src = "$env:USERPROFILE\Downloads\SKRATCHA 1.1.0 MPC2 Touchscreen"
-$dst = "C:\ProgramData\Akai\MPC\Synths"
-$bak = "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\Sicherung vor 1.1.0"
-New-Item -ItemType Directory -Force -Path $dst, $bak | Out-Null
-if (Test-Path "$dst\JJ DA PLUG - VST - SKRATCHA") { Move-Item "$dst\JJ DA PLUG - VST - SKRATCHA" "$bak\" }
-if (Test-Path "C:\Program Files\VSTPlugins\SKRATCHA.dll") { Move-Item "C:\Program Files\VSTPlugins\SKRATCHA.dll" "$bak\SKRATCHA-1.0.dll" }
-Copy-Item -Recurse "$src\JJ DA PLUG - VST - SKRATCHA" "$dst\"
-Get-ChildItem "$dst\JJ DA PLUG - VST - SKRATCHA"
+$v = "1.2.0"; $zip = "$env:USERPROFILE\Downloads\SKRATCHA-$v-MPC2-Touchscreen.zip"; $tmp = "$env:TEMP\SKRATCHA-$v"
+$syn = "C:\ProgramData\Akai\MPC\Synths\JJ DA PLUG - VST - SKRATCHA"; $bak = "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\Sicherung vor $v"
+New-Item -ItemType Directory -Force -Path $bak | Out-Null; if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }; Expand-Archive $zip $tmp
+$neu = Get-ChildItem $tmp -Recurse -Directory -Filter "JJ DA PLUG - VST - SKRATCHA" | Select-Object -First 1
+$dll = Get-PSDrive -PSProvider FileSystem | ForEach-Object { Get-ChildItem $_.Root -Recurse -File -Filter "SKRATCHA.dll" -ErrorAction SilentlyContinue } | Where-Object { $_.FullName -notlike "$syn*" -and $_.FullName -notlike "$tmp*" -and $_.FullName -notlike "*Sicherung*" } | Select-Object -First 1
+"DLL-Ziel: $($dll.FullName)"
 ```
 
-   Am Ende siehst du `Plugin Skins`, `SKRATCHA.dll` und `version.xml`.
-   Die alte `SKRATCHA.dll` aus 1.0 (falls sie in `C:\Program Files\VSTPlugins` lag) wird dabei in die Sicherung
-   verschoben, damit MPC 2 SKRATCHA nicht zweimal findet. Hattest du sie in einem anderen VST-Ordner, verschiebe sie dort
-   von Hand in die Sicherung. `SKRATCHA FEED.dll` bleibt, wo sie ist.
-5. MPC 2 starten → **Preferences → Plugins**.
-6. Bei den VST-Ordnern **Add** (Ordner hinzufügen) und `C:\ProgramData\Akai\MPC\Synths\JJ DA PLUG - VST - SKRATCHA` wählen.
-7. **Rescan** drücken, warten bis der Scan fertig ist.
-8. Neues Plugin-Programm → Plugin **SKRATCHA** (Hersteller JJ DA PLUG) laden.
-9. Auf der MPC **Program Edit** öffnen (bzw. das Plugin-Fenster). Jetzt erscheint der Plattenspieler auf dem Touchscreen.
+3. Wenn bei „DLL-Ziel“ der richtige Pfad auf deinem Laufwerk steht, diese Zeilen einfügen. Alles Alte kommt vorher in
+   die Sicherung:
 
-## Scratchen auf dem Touchscreen
+```powershell
+if (Test-Path $syn) { Copy-Item $syn "$bak\Oberflaeche-alt" -Recurse -Force; Remove-Item $syn -Recurse -Force }
+Copy-Item $dll.FullName "$bak\SKRATCHA-alt.dll" -Force; $dll.FullName | Set-Content "$bak\pfad-der-dll.txt"
+Copy-Item $neu.FullName "C:\ProgramData\Akai\MPC\Synths\" -Recurse; Move-Item "$syn\SKRATCHA.dll" $dll.FullName -Force
+"Groesse: $((Get-Item $dll.FullName).Length)"; Get-ChildItem $syn | Select-Object Name
+```
 
-- **Teller:** Finger auf den Teller legen und drehen. Die Platte folgt dem Finger. Finger weg: Nach 120 ms ohne Bewegung
-  lässt die Hand los und der Motor fängt die Platte wieder auf.
-- **Finger stillhalten:** Ein stehender Finger meldet nichts. Damit die Platte stehen bleibt, das **HOLD**-Pad halten (auf dem
-  Screen oder auf den MPC-Pads) – das ist die Hand auf der Platte.
-- **Cuts:** Crossfader auf dem Screen, oder das **CUT**-Pad – das ist schneller als jeder Fader.
-- Wie auf der Live III gehen auch Q-Link „Scratch“ und das SC6000M.
-
-Damit es so genau ist wie Touch Strip und SC6000M, merkt sich SKRATCHA für jeden Finger-Wert, **wann** er ankam, und
-spielt die Bewegung in genau diesem Zeitabstand ab (statt Sprung pro Audioblock). Im Test mit einem simulierten Finger
-(Baby Scratch, 2 Hz) liegt die Geschwindigkeit damit bei 30 Werten pro Sekunde auf etwa 10 % genau (vorher 189 %), bei
-60 Werten auf 3–9 % (vorher 64 %), bei 120 Werten auf 2–8 % (vorher 30 %).
-
-**Wie viele Werte schickt MPC 2 wirklich?** Das misst SKRATCHA selbst. Nach jedem Scratch steht in
-`Dokumente\JJ DA PLUG\SKRATCHA\log.txt` eine Zeile wie
-
-    TOUCH: 84 Werte in 1.40 s = 60 pro Sekunde, Abstand 12 bis 22 ms
-
-Schick mir diese Zeilen, dann stimme ich es auf deine MPC ab.
+   Am Ende stehen im Oberflächen-Ordner nur `Plugin Skins` und `version.xml`.
+4. MPC 2 starten → **Preferences → Plugins → Rescan** (wichtig: das Plugin hat zwei Parameter mehr).
+5. SKRATCHA neu laden (Programm neu anlegen). In `log.txt` steht „SKRATCHA 1.2.0 geladen … Touchscreen-Modus“.
+6. Auf DECK eine Platte antippen, START, dann am Rand des Tellers drehen.
 
 ## Zurück (Rückweg)
 
-MPC 2 beenden, dann in PowerShell als Administrator:
+MPC 2 schließen, PowerShell als Administrator:
 
 ```powershell
-Remove-Item "C:\ProgramData\Akai\MPC\Synths\JJ DA PLUG - VST - SKRATCHA" -Recurse -Force
-$bak = "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\Sicherung vor 1.1.0"
-if (Test-Path "$bak\SKRATCHA-1.0.dll") { Copy-Item "$bak\SKRATCHA-1.0.dll" "C:\Program Files\VSTPlugins\SKRATCHA.dll" }
+$bak = "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\Sicherung vor 1.2.0"; $syn = "C:\ProgramData\Akai\MPC\Synths\JJ DA PLUG - VST - SKRATCHA"
+Copy-Item "$bak\SKRATCHA-alt.dll" (Get-Content "$bak\pfad-der-dll.txt") -Force
+Remove-Item $syn -Recurse -Force; if (Test-Path "$bak\Oberflaeche-alt") { Copy-Item "$bak\Oberflaeche-alt" $syn -Recurse }
 ```
 
-Dann in MPC 2 unter Preferences → Plugins den Ordner wieder entfernen und Rescan. Projekte bleiben ladbar (gleiches
-Speicherformat). Am System wird sonst nichts geändert.
+Dann in MPC 2 Rescan. Projekte bleiben ladbar (gleiches Speicherformat).
 
 ## Gut zu wissen
 
-- Nicht am echten Gerät getestet. Geprüft: die Oberfläche ist Element für Element identisch zur Live III (gleiche
-  Bilder, gleiche Positionen), nur im älteren Dateiformat, das MPC 2.x liest.
-- Falls MPC 2.15 den Teller nicht dreht, sondern wie einen normalen Regler hoch/runter zieht: kurz melden, dann baue ich
-  einen Wisch-Streifen.
+- Nicht am echten Gerät getestet. Geprüft: Oberfläche Element für Element wie auf der Live III; Finger auf dem
+  XY-Feld scratcht die stehende Platte (VST2-Test wie MPC 2); Pakete wie bei MPC 2.15 (3 Punkte / 53 ms):
+  Geschwindigkeitsfehler 16 % statt 240 % ohne die Verteilung.
 - VST2 nur für den eigenen Gebrauch. Nicht verkaufen.
