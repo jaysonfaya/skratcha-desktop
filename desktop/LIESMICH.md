@@ -1,4 +1,4 @@
-# SKRATCHA Desktop 1.2.0 – JJ DA PLUG
+# SKRATCHA Desktop 1.3.0 – JJ DA PLUG
 
 Zwei Scratch-Plattenspieler mit Battle-Crossfader, Browser, Scratch-Lehrer und Denon-SC6000M-Anbindung. Es ist dieselbe
 Engine wie SKRATCHA 2.9.2 auf der MPC Live, hier als VST3, VST2 (für MPC 2), AU und Standalone. Dazu kommt
@@ -11,7 +11,7 @@ Engine wie SKRATCHA 2.9.2 auf der MPC Live, hier als VST3, VST2 (für MPC 2), AU
   kopieren, z. B. `C:\Program Files\VSTPlugins`. Das ist der Ordner, den MPC 2 unter *Preferences > Plugins* scannt.
   Danach in MPC 2 *Rescan* drücken.
 - **MPC 2 mit Touchscreen (seit 1.1):** Statt der einzelnen DLL das Paket
-  `SKRATCHA-1.2.0-MPC2-Touchscreen.zip` nehmen. Dann zeigt MPC 2.15 den Plattenspieler auf dem Touchscreen der MPC
+  `SKRATCHA-1.3.0-MPC2-Touchscreen.zip` nehmen. Dann zeigt MPC 2.15 den Plattenspieler auf dem Touchscreen der MPC
   (Controller-Modus) und du scratchst mit dem Finger. Anleitung in dessen LIESMICH.
 - **Ableton, FL Studio, Cubase, Bitwig, Reaper …:** `SKRATCHA.vst3` und `SKRATCHA FEED.vst3` aus `VST3` nach
   `C:\Program Files\Common Files\VST3` kopieren.

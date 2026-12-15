@@ -134,7 +134,6 @@ int main (int argc, char** argv)
         double still = 0, scratch = 0;
         for (int k = 0; k < 160; k++) { fx->process (fx, outs, outs, 256); if (k >= 120) for (int i = 0; i < 256; i++) still += l[i] * l[i]; }
         /* the finger: back and forth on a circle (baby scratch, 90 degrees), points in packets of 3 every 53 ms */
-        const double aspect = 510.0 / 443.0;
         int sent = 0;
         for (int k = 0; k < 120; k++)
         {
@@ -142,7 +141,7 @@ int main (int argc, char** argv)
                 for (int j = 0; j < 3; j++, sent++)
                 {
                     const double a = 1.5708 * sin (sent * 0.12);
-                    fx->setParam (fx, 287, (float) (0.5 + 0.35 * sin (a) / aspect));
+                    fx->setParam (fx, 287, (float) (0.5 + 0.35 * sin (a)));
                     fx->setParam (fx, 288, (float) (0.5 + 0.35 * cos (a)));
                 }
             fx->process (fx, outs, outs, 256);

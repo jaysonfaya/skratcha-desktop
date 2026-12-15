@@ -1,4 +1,4 @@
-# SKRATCHA 1.2.0 auf dem MPC-Touchscreen (MPC 2.15, Controller-Modus) – JJ DA PLUG
+# SKRATCHA 1.3.0 auf dem MPC-Touchscreen (MPC 2.15, Controller-Modus) – JJ DA PLUG
 
 Mit diesem Paket zeigt MPC 2.15 am PC die SKRATCHA-Oberfläche auf dem Touchscreen der MPC (z. B. MPC Live im
 Controller-Modus), genau wie auf der Live III, und du scratchst die Platte mit dem Finger auf dem Teller.
@@ -13,11 +13,13 @@ Im ZIP:
 
 - Der Teller ist auf dem MPC-2-Screen ein **XY-Feld** (MPC 2.15 dreht den Drehregler-Teller der Live III nicht).
   SKRATCHA rechnet aus der Fingerposition den Winkel und dreht die Platte mit.
-- Finger aufsetzen = die Platte wird gegriffen (springt nicht). Finger drehen = scratchen. Finger weg = nach 120 ms
-  lässt die Hand los und der Motor läuft weiter. Platte festhalten: **HOLD**-Pad.
+- Finger aufsetzen = die Platte wird gegriffen (springt nicht). Finger drehen = scratchen. Finger weg = nach 300 ms
+  lässt die Hand los und der Motor läuft weiter (MPC 2 lässt beim Wischen manchmal bis 200 ms lang nichts hören).
+  Platte festhalten: **HOLD**-Pad.
 - In der Mitte des Tellers ist der Winkel ungenau: am Rand (auf dem Vinyl) drehen.
 - MPC 2 schickt den Finger nur in Paketen (etwa alle 53 ms, 2–4 Punkte). SKRATCHA verteilt die Punkte wieder
-  gleichmäßig. Dadurch läuft die Platte ruhig mit, etwa 60 ms hinter dem Finger.
+  gleichmäßig. Dadurch läuft die Platte ruhig mit, etwa 60 ms hinter dem Finger. Fehlt ein Paket, läuft die
+  Platte mit der letzten Fingergeschwindigkeit weiter, bis das nächste kommt.
 - **Dreht die Platte falsch herum?** Leere Datei `touch-richtung-umdrehen.txt` in
   `Dokumente\JJ DA PLUG\SKRATCHA\` anlegen (bei OneDrive: `OneDrive\Dokumente\...`), SKRATCHA neu laden.
 - Messung: Nach jedem Scratch steht in `Dokumente\JJ DA PLUG\SKRATCHA\log.txt` eine Zeile `TOUCH: ...`.
@@ -29,7 +31,7 @@ Im ZIP:
    SKRATCHA.dll auf dem Laufwerk:
 
 ```powershell
-$v = "1.2.0"; $zip = "$env:USERPROFILE\Downloads\SKRATCHA-$v-MPC2-Touchscreen.zip"; $tmp = "$env:TEMP\SKRATCHA-$v"
+$v = "1.3.0"; $zip = "$env:USERPROFILE\Downloads\SKRATCHA-$v-MPC2-Touchscreen.zip"; $tmp = "$env:TEMP\SKRATCHA-$v"
 $syn = "C:\ProgramData\Akai\MPC\Synths\JJ DA PLUG - VST - SKRATCHA"; $bak = "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\Sicherung vor $v"
 New-Item -ItemType Directory -Force -Path $bak | Out-Null; if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }; Expand-Archive $zip $tmp
 $neu = Get-ChildItem $tmp -Recurse -Directory -Filter "JJ DA PLUG - VST - SKRATCHA" | Select-Object -First 1
@@ -49,7 +51,7 @@ Copy-Item $neu.FullName "C:\ProgramData\Akai\MPC\Synths\" -Recurse; Move-Item "$
 
    Am Ende stehen im Oberflächen-Ordner nur `Plugin Skins` und `version.xml`.
 4. MPC 2 starten → **Preferences → Plugins → Rescan** (wichtig: das Plugin hat zwei Parameter mehr).
-5. SKRATCHA neu laden (Programm neu anlegen). In `log.txt` steht „SKRATCHA 1.2.0 geladen … Touchscreen-Modus“.
+5. SKRATCHA neu laden (Programm neu anlegen). In `log.txt` steht „SKRATCHA 1.3.0 geladen … Touchscreen-Modus“.
 6. Auf DECK eine Platte antippen, START, dann am Rand des Tellers drehen.
 
 ## Zurück (Rückweg)
@@ -57,7 +59,7 @@ Copy-Item $neu.FullName "C:\ProgramData\Akai\MPC\Synths\" -Recurse; Move-Item "$
 MPC 2 schließen, PowerShell als Administrator:
 
 ```powershell
-$bak = "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\Sicherung vor 1.2.0"; $syn = "C:\ProgramData\Akai\MPC\Synths\JJ DA PLUG - VST - SKRATCHA"
+$bak = "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\Sicherung vor 1.3.0"; $syn = "C:\ProgramData\Akai\MPC\Synths\JJ DA PLUG - VST - SKRATCHA"
 Copy-Item "$bak\SKRATCHA-alt.dll" (Get-Content "$bak\pfad-der-dll.txt") -Force
 Remove-Item $syn -Recurse -Force; if (Test-Path "$bak\Oberflaeche-alt") { Copy-Item "$bak\Oberflaeche-alt" $syn -Recurse }
 ```
@@ -68,5 +70,5 @@ Dann in MPC 2 Rescan. Projekte bleiben ladbar (gleiches Speicherformat).
 
 - Nicht am echten Gerät getestet. Geprüft: Oberfläche Element für Element wie auf der Live III; Finger auf dem
   XY-Feld scratcht die stehende Platte (VST2-Test wie MPC 2); Pakete wie bei MPC 2.15 (3 Punkte / 53 ms):
-  Geschwindigkeitsfehler 16 % statt 240 % ohne die Verteilung.
+  Geschwindigkeitsfehler 16 % statt 240 % ohne die Verteilung, mit jedem 6. Paket verloren 43 % statt 250 %.
 - VST2 nur für den eigenen Gebrauch. Nicht verkaufen.

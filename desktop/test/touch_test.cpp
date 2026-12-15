@@ -38,7 +38,7 @@ struct Result { double err = 0, lagMs = 0, coverage = 0; };
 
 static int find(mpc::Plugin* p, const char* n) { for (int i = 0; i < p->numParams(); ++i) if (p->param(i).name == n) return i; std::exit(2); }
 
-static Result run(bool stamped, double rate, double jitterMs, unsigned seed, int burst = 1)
+static Result run(bool stamped, double rate, double jitterMs, unsigned seed, int burst = 1, int dropEvery = 0)
 {
     const double sr = 48000.0; const int bs = 256;
     std::unique_ptr<mpc::Plugin> p(mpcDesktopCreate());
@@ -81,6 +81,7 @@ static Result run(bool stamped, double rate, double jitterMs, unsigned seed, int
             if (burst <= 1 || k % burst == 0)
                 std::this_thread::sleep_until(t0 + std::chrono::microseconds((long long)((hStart + sendT + jit(rng) / 1000.0) * 1e6)));
             const double ang = base + A * std::sin(2.0 * 3.14159265358979 * F * tt);
+            if (dropEvery > 0 && burst > 1 && (k / burst) % dropEvery == dropEvery - 1) continue;   // a lost packet
             const float norm = p->param(jog).toNormalised((float)ang);
             p->setNormalised(jog, norm);                       // what the host does
             if (stamped) p->desktopCommand(3, (double)ang);    // what the desktop shell adds
@@ -135,7 +136,7 @@ int main(int argc, char** argv)
     std::printf("Finger auf dem Touchscreen ueber den Host: Baby-Scratch 60 Grad / 2 Hz, Fehler der Plattengeschwindigkeit\n");
     std::printf("  (Geschwindigkeitsfehler, Verzoegerung, Positionsfehler nach der Verzoegerung)\n  %-26s %-30s %-30s\n", "Meldungen", "ALT (nur Parameter)", "NEU (mit Zeitstempel)");
     int fails = 0;
-    if (std::getenv("SKR_ONE")) { Result b = run(std::atoi(std::getenv("SKR_ONE")) != 0, std::getenv("SKR_RATE") ? std::atof(std::getenv("SKR_RATE")) : 30.0, 0.0, 7, std::getenv("SKR_BURST") ? std::atoi(std::getenv("SKR_BURST")) : 1); std::printf("%.1f %%, %.0f ms, %.1f Grad\n", b.err * 100, b.lagMs, b.coverage); return 0; }
+    if (std::getenv("SKR_ONE")) { Result b = run(std::atoi(std::getenv("SKR_ONE")) != 0, std::getenv("SKR_RATE") ? std::atof(std::getenv("SKR_RATE")) : 30.0, 0.0, 7, std::getenv("SKR_BURST") ? std::atoi(std::getenv("SKR_BURST")) : 1, std::getenv("SKR_DROP") ? std::atoi(std::getenv("SKR_DROP")) : 0); std::printf("%.1f %%, %.0f ms, %.1f Grad\n", b.err * 100, b.lagMs, b.coverage); return 0; }
     for (double rate : {30.0, 60.0, 120.0})
     for (double jit : {0.0, 3.0})
     {
@@ -148,9 +149,9 @@ int main(int argc, char** argv)
     for (int burst : {2, 3, 4})
     {
         const double rate = burst / 0.053;
-        Result a = run(false, rate, 3.0, 7, burst), b = run(true, rate, 3.0, 7, burst);
-        std::printf("  MPC 2: %d Punkte/53 ms     %5.1f %%, %2.0f ms, %4.1f Grad      %5.1f %%, %2.0f ms, %4.1f Grad\n", burst, a.err * 100, a.lagMs, a.coverage, b.err * 100, b.lagMs, b.coverage);
-        if (!(b.err < a.err * 0.8 && b.err < 0.20)) { ++fails; std::printf("  FAIL bei Paketen mit %d Punkten\n", burst); }
+        Result a = run(false, rate, 3.0, 7, burst, burst == 3 ? 6 : 0), b = run(true, rate, 3.0, 7, burst, burst == 3 ? 6 : 0);
+        std::printf("  MPC 2: %d Punkte/53 ms%s %5.1f %%, %2.0f ms, %4.1f Grad      %5.1f %%, %2.0f ms, %4.1f Grad\n", burst, burst == 3 ? " +Verlust" : "         ", a.err * 100, a.lagMs, a.coverage, b.err * 100, b.lagMs, b.coverage);
+        if (!(b.err < a.err * 0.8 && b.err < (burst == 3 ? 0.50 : 0.20))) { ++fails; std::printf("  FAIL bei Paketen mit %d Punkten\n", burst); }
     }
     std::printf("%s\n", fails ? "FEHLER" : "BESTANDEN");
     return fails ? 1 : 0;

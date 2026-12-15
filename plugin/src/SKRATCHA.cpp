@@ -566,7 +566,7 @@ public:
             {
                 const TouchRec t = touch_[r & (kTouchN - 1)];
                 deskTouchSeen_ = true;
-                if (t.kind == 5) { lastJog_ = t.value; continue; }   // a finger put down: where it is, no movement
+                if (t.kind == 5) { lastJog_ = t.value; touchPred_ = 0.0; touchVel_ = 0.0; continue; }   // a finger put down: where it is, no movement
                 const double frac = mpc::clamp(((double)t.ns - (double)winStart) / winLen, 0.0, 1.0);
                 const double arrival = blockClock_ + frac * (double)ctx.numFrames;
                 // The MPC software sends the finger in packets (MPC 2.15: every ~53 ms, 2-4 points at once): points
@@ -586,7 +586,7 @@ public:
                 }
                 else
                 {
-                    if (touchPktN_ > 0 && sinceLast < 0.12 * sr_)
+                    if (touchPktN_ > 0 && sinceLast < 0.30 * sr_)
                         touchPerPkt_ = touchPerPkt_ <= 0.0 ? (double)touchPktN_ : touchPerPkt_ + ((double)touchPktN_ - touchPerPkt_) * 0.3;
                     touchPktN_ = 1;
                     const double gap = touchPktArr_ < 0.0 ? 1e12 : arrival - touchPktArr_;
@@ -594,7 +594,7 @@ public:
                     // A finger is sampled at a steady rate, the transport (USB, the MPC software) adds jitter. So the
                     // touches are put on a learned steady clock: the expected time (last + interval), pulled slowly
                     // towards the arrival; the record glides over one interval from touch to touch = steady speed.
-                    if (gap < 0.12 * sr_ && touchInterval_ > 0.0)
+                    if (gap < 0.30 * sr_ && touchInterval_ > 0.0)
                     {
                         touchInterval_ += (mpc::clamp(gap, 0.25 * touchInterval_, 4.0 * touchInterval_) - touchInterval_) * 0.08;
                         const double I = touchInterval_ / std::max(1.0, touchPerPkt_);
@@ -606,7 +606,7 @@ public:
                     }
                     else
                     {   // the first touch of a gesture (or after a pause): at its arrival, at once; the interval is learned
-                        if (gap < 0.12 * sr_) touchInterval_ = gap;
+                        if (gap < 0.30 * sr_) touchInterval_ = gap;
                         eventClock_ = arrival;
                         touchGlide_ = 1.0;
                     }
@@ -620,7 +620,13 @@ public:
                     while (d > 180.0) d -= 360.0;
                     while (d < -180.0) d += 360.0;
                     lastJog_ = t.value;
-                    if (std::fabs(d) > 1e-6) jogEvent(d / 360.0);
+                    // a step predicted while a packet was late is taken back from the real one
+                    const double turns = d / 360.0 - touchPred_;
+                    touchPred_ = 0.0;
+                    touchVel_ = touchGlide_ > 0.0 ? (d / 360.0) / std::max(1.0, touchGlide_ - std::max(0.0, eventClock_ - blockClock_)) : 0.0;
+                    jogFromRing_ = true;
+                    if (std::fabs(turns) > 1e-9) jogEvent(turns);
+                    jogFromRing_ = false;
                 }
                 else
                 {
@@ -630,6 +636,24 @@ public:
                 touchGlide_ = 0.0;
             }
             touchR_.store(r, std::memory_order_release);
+            // MPC 2 drops packets (gaps of 2-4 periods while the finger moves): when the next packet is late, the
+            // record keeps the finger's last speed, fading to zero over one packet period; the real touch corrects it
+            Deck& PD = deck_[activeDeck_];
+            if (jogByTouch_ && PD.handActive && handSrc_ == kSrcJog && touchInterval_ > 0.0 && touchVel_ != 0.0)
+            {
+                const double P = touchInterval_, I = P / std::max(1.0, touchPerPkt_);
+                const double s0 = touchLastClock_ + 1.0 * I;               // the record has reached the last touch
+                const double a = std::max(blockClock_, s0), b = std::min(blockClock_ + (double)ctx.numFrames, s0 + P);
+                if (b > a)
+                {
+                    auto area = [&](double x) { const double u = x - s0; return u - u * u / (2.0 * P); };
+                    const double turns = touchVel_ * (area(b) - area(a));
+                    touchPred_ += turns;
+                    eventClock_ = a; touchGlide_ = b - a + std::max(0.0, a - blockClock_);
+                    jogFromRing_ = true; jogEvent(turns); jogFromRing_ = false;
+                    touchGlide_ = 0.0;
+                }
+            }
         }
 #endif
         // seq path: the SC6000M as read by SKRATCHA's own sequencer client (independent of the track's MIDI input)
@@ -1530,6 +1554,11 @@ private:
             const bool platterIsMotor = platFollowOn_ && handSrc_ == kSrcJog && !(scActive() && getInt(kPlatMode) == 0);
             if (platterIsMotor) { /* the real platter is the motor: the record stays where it is */ }
             // HAND: the platter only reports while it moves; 40 ms without a step = the hand has let go
+#if defined(SKR_DESKTOP)
+            // the finger on the MPC touchscreen through MPC 2: packets every ~53 ms, some dropped (gaps up to 200 ms
+            // while the finger is down): the hand lets go only after 300 ms without a touch
+            else if (jogByTouch_ && handSrc_ == kSrcJog) { if (idleSamples_ > (int)(0.300 * sr_)) letGo(D); }
+#endif
             else if (platFollowOn_ && handSrc_ == kSrcJog && idleSamples_ > (int)(0.040 * sr_)) letGo(D);
             else if (timeoutSource && idleSamples_ > (int)(0.120 * sr_)) letGo(D);
             // AUTO: the MPC strip does not always send the centre when the finger leaves; a finger that stops
@@ -1616,6 +1645,9 @@ private:
         if (!D.handActive || handSrc_ != kSrcJog) { grab(kSrcJog); anchorSrc_ = kSrcJog; }
         moveTarget(D, D.rawTarget + turns * D.samplesPerRev * (getInt(kStripDir) == 1 ? -1.0 : 1.0));
         idleSamples_ = 0;
+#if defined(SKR_DESKTOP)
+        jogByTouch_ = jogFromRing_;
+#endif
         stripLedFrame_ = (kStripFrames - 1) / 2 + 1;
     }
 
@@ -3639,6 +3671,8 @@ private:
     double touchArrLast_ = -1.0, touchPktArr_ = -1.0, touchPerPkt_ = 0.0;
     int touchPktN_ = 0;
     bool deskTouchSeen_ = false;
+    bool jogFromRing_ = false, jogByTouch_ = false;
+    double touchVel_ = 0.0, touchPred_ = 0.0;                 // finger speed (turns per sample), predicted turns   // the hand on the platter came from a touch (MPC 2 / host)
     std::atomic<int> mouseHoldReq_{0};
     bool mouseHold_ = false;
     std::atomic<float> calFps_{0.0f};                 // measured platter frames per second (the SC6000M's clock)

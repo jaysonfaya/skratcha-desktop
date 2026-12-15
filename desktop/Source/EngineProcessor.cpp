@@ -424,10 +424,9 @@ void EngineProcessor::engineValueSet (int i, float v)
     }
 }
 
-/* The XY pad lies on the platter's square (same bounds as the MPC's rotary platter knob, 510 x 443 / 306 x 265 =
-   aspect 1.151). Angle clockwise from the top, like the record turns; Y = 1 at the top (MPC XY pads). */
-static constexpr double kPadAspect = 510.0 / 443.0;
-
+/* The XY pad lies exactly on the record (same bounds as the MPC's rotary platter knob, 510 x 443 / 306 x 265): the
+   record is drawn tilted (an ellipse that fills the pad), so the angle is taken in pad fractions, centre 0.5 / 0.5.
+   Angle clockwise from the top, like the record turns; Y = 1 at the top (MPC XY pads). */
 void EngineProcessor::touchXY (int axis, float v)
 {
     if (inSetState.load()) return;
@@ -446,11 +445,16 @@ void EngineProcessor::flushXY()
 {
     if (! pendX && ! pendY) return;
     pendX = pendY = false;
-    const double dx = ((double) tx - 0.5) * kPadAspect;
+    const double dx = (double) tx - 0.5;
     const double dy = (xyFlip ? 0.5 - (double) ty : (double) ty - 0.5);
     double deg = std::atan2 (dx, dy) * 180.0 / juce::MathConstants<double>::pi;
     if (deg < 0.0) deg += 360.0;
-    const bool newFinger = lastXYNs == 0 || pendNs - lastXYNs > 150000000ull;   // 150 ms without a point
+    // a new finger: 300 ms without a point (MPC 2 drops packets: gaps up to 200 ms while the finger is down), or
+    // after 100 ms a jump of more than 60 degrees (lifted and put down elsewhere)
+    double jump = std::abs (deg - lastAngle);
+    if (jump > 180.0) jump = 360.0 - jump;
+    const uint64_t gapNs = lastXYNs == 0 ? ~0ull : pendNs - lastXYNs;
+    const bool newFinger = lastXYNs == 0 || gapNs > 300000000ull || (gapNs > 100000000ull && jump > 60.0);
     lastXYNs = pendNs;
     // near the centre the angle means nothing: hold the record there (reference only)
     const bool centre = std::sqrt (dx * dx + dy * dy) < 0.08;
