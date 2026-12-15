@@ -191,6 +191,11 @@ juce::AudioProcessorParameter::Category EngineParam::getCategory() const
 {
     return isAutomatable() ? genericParameter : otherMeter;
 }
+TouchXYParam::TouchXYParam (EngineProcessor& o, int a)
+    : juce::AudioProcessorParameterWithID (juce::ParameterID { a == 0 ? "touchx" : "touchy", 1 }, a == 0 ? "Touch X" : "Touch Y"),
+      axis (a), owner (o) {}
+void TouchXYParam::setValue (float v) { value.store (v); owner.touchXY (axis, v); }
+
 juce::StringArray EngineParam::getAllValueStrings() const
 {
     const auto& p = owner.eng->param (index);
@@ -227,6 +232,12 @@ EngineProcessor::EngineProcessor() : juce::AudioProcessor (buses())
     dirtyWords = (nParams + 31) / 32;
     dirty.reset (new std::atomic<uint32_t>[(size_t) dirtyWords]);
     for (int w = 0; w < dirtyWords; ++w) dirty[w].store (0);
+    const juce::String hp = juce::PluginHostType::getHostPath();
+    {
+        const juce::String exe = juce::File (hp).getFileNameWithoutExtension();
+        mpcHost = exe.startsWithIgnoreCase ("MPC") || juce::SystemStats::getEnvironmentVariable ("SKR_MPC_HOST", {}) == "1"
+               || skr::baseDir().getChildFile ("mpc-host.txt").existsAsFile();
+    }
     for (int i = 0; i < eng->numParams(); ++i)
     {
         auto* p = new EngineParam (*this, i);
@@ -235,14 +246,17 @@ EngineProcessor::EngineProcessor() : juce::AudioProcessor (buses())
     }
     jogIndex = paramIndex ("Platter");
     scratchIndex = paramIndex ("Scratch");
-    {
-        const juce::String hp = juce::PluginHostType::getHostPath();
-        const juce::String exe = juce::File (hp).getFileNameWithoutExtension();
-        mpcHost = exe.startsWithIgnoreCase ("MPC") || juce::SystemStats::getEnvironmentVariable ("SKR_MPC_HOST", {}) == "1"
-               || skr::baseDir().getChildFile ("mpc-host.txt").existsAsFile();
-        skr::log (juce::String (JucePlugin_Name) + " " + JucePlugin_VersionString + " geladen (" + juce::SystemStats::getOperatingSystemName() + ", Host "
-                  + hp + (mpcHost ? " = MPC-Software: Touchscreen-Modus" : "") + ", " + juce::String (eng->numParams()) + " Parameter)");
+#if ! SKR_IS_FEED
+    if (mpcHost)
+    {   // Parameter 287 / 288: the XY pad over the platter in the MPC 2 skin (tools/skin_2x.py)
+        addParameter (new TouchXYParam (*this, 0));
+        addParameter (new TouchXYParam (*this, 1));
+        xyFlip = skr::baseDir().getChildFile ("touch-richtung-umdrehen.txt").existsAsFile();
     }
+#endif
+    skr::log (juce::String (JucePlugin_Name) + " " + JucePlugin_VersionString + " geladen (" + juce::SystemStats::getOperatingSystemName() + ", Host "
+              + hp + (mpcHost ? " = MPC-Software: Touchscreen-Modus" : "") + ", " + juce::String (eng->numParams()) + " Parameter"
+              + (xyFlip ? ", Touch-Richtung umgedreht" : "") + ")");
     startTimerHz (mpcHost ? 60 : 30);
 }
 
@@ -301,6 +315,11 @@ void EngineProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     const int outs = juce::jmin (2, buffer.getNumChannels());
     for (int c = 2; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, total);
     if (outs < 2) { buffer.clear(); return; }
+    if (mpcHost)
+    {   // a half XY point (only X or only Y moved) is sent here, with its own arrival time
+        const juce::SpinLock::ScopedTryLockType g (touchLock);
+        if (g.isLocked()) flushXY();
+    }
 
     /* MIDI from the screen first (at the start of the block) */
     {
@@ -397,19 +416,60 @@ void EngineProcessor::engineValueSet (int i, float v)
 {
     if (i < 0 || (i != jogIndex && i != scratchIndex) || inSetState.load()) return;
     const auto& p = eng->param (i);
-    eng->desktopCommand (i == jogIndex ? 3 : 4, (double) p.toPlain (v));
-    touchStats (juce::Time::getMillisecondCounterHiRes());
+    {
+        const juce::SpinLock::ScopedLockType g (touchLock);
+        const uint64_t ns = skrdesk::steadyNs();
+        eng->desktopTouch (i == jogIndex ? 3 : 4, (double) p.toPlain (v), ns);
+        touchStatsLocked ((double) ns / 1.0e6);
+    }
 }
 
-void EngineProcessor::touchStats (double now)
+/* The XY pad lies on the platter's square (same bounds as the MPC's rotary platter knob, 510 x 443 / 306 x 265 =
+   aspect 1.151). Angle clockwise from the top, like the record turns; Y = 1 at the top (MPC XY pads). */
+static constexpr double kPadAspect = 510.0 / 443.0;
+
+void EngineProcessor::touchXY (int axis, float v)
 {
-    const juce::SpinLock::ScopedLockType g (touchLock);
+    if (inSetState.load()) return;
+    const uint64_t now = skrdesk::steadyNs();
+    {
+        const juce::SpinLock::ScopedLockType g (touchLock);
+        // a coordinate that repeats before the other arrived: the earlier point had only that one changed
+        if ((axis == 0 && pendX) || (axis == 1 && pendY)) flushXY();
+        if (! pendX && ! pendY) pendNs = now;
+        if (axis == 0) { tx = v; pendX = true; } else { ty = v; pendY = true; }
+        if (pendX && pendY) flushXY();
+    }
+}
+
+void EngineProcessor::flushXY()
+{
+    if (! pendX && ! pendY) return;
+    pendX = pendY = false;
+    const double dx = ((double) tx - 0.5) * kPadAspect;
+    const double dy = (xyFlip ? 0.5 - (double) ty : (double) ty - 0.5);
+    double deg = std::atan2 (dx, dy) * 180.0 / juce::MathConstants<double>::pi;
+    if (deg < 0.0) deg += 360.0;
+    const bool newFinger = lastXYNs == 0 || pendNs - lastXYNs > 150000000ull;   // 150 ms without a point
+    lastXYNs = pendNs;
+    // near the centre the angle means nothing: hold the record there (reference only)
+    const bool centre = std::sqrt (dx * dx + dy * dy) < 0.08;
+    if (centre) ++pkSmall;
+    eng->desktopTouch (newFinger || centre ? 5 : 3, deg, pendNs);
+    if (newFinger) xyStart << juce::String (tx, 2) << "/" << juce::String (ty, 2) << " ";
+    lastAngle = deg;
+    touchStatsLocked ((double) pendNs / 1.0e6);
+}
+
+void EngineProcessor::touchStatsLocked (double now)
+{
     if (tCount > 0 && now - tLast < 250.0)
     {
         const double gap = now - tLast;
         gapMin = juce::jmin (gapMin, gap); gapMax = juce::jmax (gapMax, gap);
+        if (gap < 4.0) ++tInPacket;
     }
-    else { tFirst = now; tCount = 0; gapMin = 1e9; gapMax = 0; }
+    else { tFirst = now; tCount = 0; tInPacket = 0; gapMin = 1e9; gapMax = 0; }
     tLast = now; ++tCount;
 }
 
@@ -419,12 +479,16 @@ void EngineProcessor::touchReport()
     juce::String line;
     {
         const juce::SpinLock::ScopedLockType g (touchLock);
-        if (tCount < 4 || juce::Time::getMillisecondCounterHiRes() - tLast < 400.0) return;
+        if (tCount < 4 || (double) skrdesk::steadyNs() / 1.0e6 - tLast < 400.0) return;
         const double len = tLast - tFirst;
+        const int packets = tCount - tInPacket;
         line << "TOUCH: " << tCount << " Werte in " << juce::String (len / 1000.0, 2) << " s = "
              << juce::String (len > 0 ? (tCount - 1) * 1000.0 / len : 0.0, 0) << " pro Sekunde, Abstand "
-             << juce::String (gapMin, 1) << " bis " << juce::String (gapMax, 1) << " ms";
-        tCount = 0;
+             << juce::String (gapMin, 1) << " bis " << juce::String (gapMax, 1) << " ms, "
+             << packets << " Pakete (" << juce::String (packets > 1 && len > 0 ? len / (packets - 1) : 0.0, 1) << " ms)";
+        if (xyStart.isNotEmpty()) line << ", Finger auf X/Y " << xyStart;
+        if (pkSmall > 0) line << ", " << pkSmall << " Punkte in der Mitte";
+        tCount = 0; xyStart.clear(); pkSmall = 0;
     }
     skr::log (line);
 }

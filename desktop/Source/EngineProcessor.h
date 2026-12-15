@@ -47,6 +47,25 @@ private:
     EngineProcessor& owner;
 };
 
+/* MPC 2 only: the finger on the platter as an XY pad on the MPC touchscreen (0..1 each). MPC 2.15 does not turn
+   the on-screen record with its rotary knob, XY pads it does play (as with STRUMMA); the shell turns X/Y into the
+   platter angle. Parameter 287 = X, 288 = Y (behind the engine's 287). */
+class TouchXYParam : public juce::AudioProcessorParameterWithID
+{
+public:
+    TouchXYParam (EngineProcessor& o, int axis);
+    float getValue() const override { return value.load(); }
+    void setValue (float v) override;
+    float getDefaultValue() const override { return 0.5f; }
+    juce::String getName (int maxLen) const override { return juce::String (axis == 0 ? "Touch X" : "Touch Y").substring (0, maxLen); }
+    juce::String getLabel() const override { return {}; }
+    float getValueForText (const juce::String& t) const override { return t.getFloatValue(); }
+    const int axis;
+private:
+    EngineProcessor& owner;
+    std::atomic<float> value { 0.5f };
+};
+
 class EngineProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
@@ -92,6 +111,7 @@ public:
        skin in C:\ProgramData\Akai\MPC\Synths) and needs every display value (label, strobe, texts) reported */
     bool hostIsMpc() const { return mpcHost; }
     void engineValueSet (int index, float normalised);         /* every value from the host or the screen */
+    void touchXY (int axis, float v);                          /* MPC 2: the finger on the platter (XY pad) */
 
     std::atomic<float> uiScale { 0.0f };
     std::atomic<int> uiTab { 0 };
@@ -118,7 +138,18 @@ private:
     juce::SpinLock touchLock;
     double tFirst = 0, tLast = 0, gapMin = 1e9, gapMax = 0;
     int tCount = 0;
-    void touchStats (double nowMs);
+    int tInPacket = 0;
+    juce::String xyStart;
+    void touchStatsLocked (double nowMs);                       /* under touchLock, steadyNs in ms */
+    /* XY touch: X and Y of one point arrive one after the other; a point is complete when both arrived (or a
+       coordinate repeats); a half point is sent at the next audio block. touchLock serialises the producers. */
+    float tx = 0.5f, ty = 0.5f;
+    bool pendX = false, pendY = false;
+    uint64_t pendNs = 0, lastXYNs = 0;
+    bool xyFlip = false;
+    double lastAngle = 0.0;
+    int pkSmall = 0;
+    void flushXY();                                             /* under touchLock */
     void touchReport();
 
     static BusesProperties buses();

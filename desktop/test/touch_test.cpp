@@ -38,7 +38,7 @@ struct Result { double err = 0, lagMs = 0, coverage = 0; };
 
 static int find(mpc::Plugin* p, const char* n) { for (int i = 0; i < p->numParams(); ++i) if (p->param(i).name == n) return i; std::exit(2); }
 
-static Result run(bool stamped, double rate, double jitterMs, unsigned seed)
+static Result run(bool stamped, double rate, double jitterMs, unsigned seed, int burst = 1)
 {
     const double sr = 48000.0; const int bs = 256;
     std::unique_ptr<mpc::Plugin> p(mpcDesktopCreate());
@@ -75,7 +75,11 @@ static Result run(bool stamped, double rate, double jitterMs, unsigned seed)
         {
             const double tt = k / rate;
             if (tt > hLen) break;
-            std::this_thread::sleep_until(t0 + std::chrono::microseconds((long long)((hStart + tt + jit(rng) / 1000.0) * 1e6)));
+            // burst > 1: the MPC software sends the finger in packets (MPC 2.15: every ~53 ms, 2-4 points sampled
+            // over the packet, delivered together at its end)
+            const double sendT = burst > 1 ? (double)((k / burst) * burst + burst - 1) / rate : tt;
+            if (burst <= 1 || k % burst == 0)
+                std::this_thread::sleep_until(t0 + std::chrono::microseconds((long long)((hStart + sendT + jit(rng) / 1000.0) * 1e6)));
             const double ang = base + A * std::sin(2.0 * 3.14159265358979 * F * tt);
             const float norm = p->param(jog).toNormalised((float)ang);
             p->setNormalised(jog, norm);                       // what the host does
@@ -95,7 +99,7 @@ static Result run(bool stamped, double rate, double jitterMs, unsigned seed)
     const size_t k0 = (size_t)((hStart + 0.3) / bt), k1 = (size_t)((hStart + hLen - 0.1) / bt);
     if (std::getenv("SKR_DUMP")) { FILE* f = std::fopen(std::getenv("SKR_DUMP"), "w"); for (size_t k = k0; k < k1; ++k) std::fprintf(f, "%.4f %.4f %.4f\n", (k + 1) * bt, (revs[k] - revs[k0]), handTurns((k + 1) * bt) - handTurns((k0 + 1) * bt)); std::fclose(f); }
     Result best; best.err = 1e9;
-    for (double lag = 0.0; lag <= 0.080; lag += 0.0005)
+    for (double lag = 0.0; lag <= 0.140; lag += 0.0005)
     {
         double es = 0, ms = 0, ep = 0, n = 0;
         // offset: the record's start differs from the hand's by a constant
@@ -131,7 +135,7 @@ int main(int argc, char** argv)
     std::printf("Finger auf dem Touchscreen ueber den Host: Baby-Scratch 60 Grad / 2 Hz, Fehler der Plattengeschwindigkeit\n");
     std::printf("  (Geschwindigkeitsfehler, Verzoegerung, Positionsfehler nach der Verzoegerung)\n  %-26s %-30s %-30s\n", "Meldungen", "ALT (nur Parameter)", "NEU (mit Zeitstempel)");
     int fails = 0;
-    if (std::getenv("SKR_ONE")) { Result b = run(std::atoi(std::getenv("SKR_ONE")) != 0, std::getenv("SKR_RATE") ? std::atof(std::getenv("SKR_RATE")) : 30.0, 0.0, 7); std::printf("%.1f %%\n", b.err * 100); return 0; }
+    if (std::getenv("SKR_ONE")) { Result b = run(std::atoi(std::getenv("SKR_ONE")) != 0, std::getenv("SKR_RATE") ? std::atof(std::getenv("SKR_RATE")) : 30.0, 0.0, 7, std::getenv("SKR_BURST") ? std::atoi(std::getenv("SKR_BURST")) : 1); std::printf("%.1f %%, %.0f ms, %.1f Grad\n", b.err * 100, b.lagMs, b.coverage); return 0; }
     for (double rate : {30.0, 60.0, 120.0})
     for (double jit : {0.0, 3.0})
     {
@@ -139,6 +143,14 @@ int main(int argc, char** argv)
         std::printf("  %3.0f/s, Jitter +-%.0f ms      %5.1f %%, %2.0f ms, %4.1f Grad      %5.1f %%, %2.0f ms, %4.1f Grad\n", rate, jit, a.err * 100, a.lagMs, a.coverage, b.err * 100, b.lagMs, b.coverage);
         const double limit = rate >= 60 ? 0.12 : 0.20;
         if (jit > 0 && !(b.err < a.err * 0.8 && b.err < limit)) { ++fails; std::printf("  FAIL bei %.0f/s\n", rate); }
+    }
+    // MPC 2.15 as measured with STRUMMA: packets every ~53 ms with 2-4 points
+    for (int burst : {2, 3, 4})
+    {
+        const double rate = burst / 0.053;
+        Result a = run(false, rate, 3.0, 7, burst), b = run(true, rate, 3.0, 7, burst);
+        std::printf("  MPC 2: %d Punkte/53 ms     %5.1f %%, %2.0f ms, %4.1f Grad      %5.1f %%, %2.0f ms, %4.1f Grad\n", burst, a.err * 100, a.lagMs, a.coverage, b.err * 100, b.lagMs, b.coverage);
+        if (!(b.err < a.err * 0.8 && b.err < 0.20)) { ++fails; std::printf("  FAIL bei Paketen mit %d Punkten\n", burst); }
     }
     std::printf("%s\n", fails ? "FEHLER" : "BESTANDEN");
     return fails ? 1 : 0;

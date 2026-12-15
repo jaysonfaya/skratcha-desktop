@@ -1,12 +1,15 @@
 /* SKRATCHA Desktop: VST2 test with its own, independently typed description of the VST 2.4 ABI (not the headers the
  * plug-in was built with), so a wrong number in vst2abi/ shows up here. Loads the .so like a host (MPC 2 does the same with the
- * Windows .dll): magic, flags, IDs, names, category, MIDI, processing, chunk save/load. Usage: skr_vst2_test <plugin.so> [feed] */
+ * Windows .dll): magic, flags, IDs, names, category, MIDI, processing, chunk save/load. Usage: skr_vst2_test <plugin.so> [feed|mpc]
+ * mpc: as in the MPC software (MPC 2): two more parameters, Touch X / Touch Y (287, 288) = the XY pad over the platter
+ * in the MPC 2 skin; a finger circling on it must scratch the stopped record. */
 #include <dlfcn.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 typedef struct Fx Fx;
 typedef intptr_t (*HostCb) (Fx*, int32_t op, int32_t idx, intptr_t val, void* ptr, float opt);
@@ -50,6 +53,8 @@ int main (int argc, char** argv)
 {
     if (argc < 2) return 2;
     const int feed = argc > 2 && strcmp (argv[2], "feed") == 0;
+    const int mpc = argc > 2 && strcmp (argv[2], "mpc") == 0;
+    if (mpc) setenv ("SKR_MPC_HOST", "1", 1);
     void* h = dlopen (argv[1], RTLD_NOW | RTLD_LOCAL);
     CHECK (h != NULL, "dlopen: %s", dlerror());
     if (! h) return 1;
@@ -66,7 +71,7 @@ int main (int argc, char** argv)
     CHECK (fx->flags & (1 << 4), "CanReplacing");
     CHECK (fx->flags & (1 << 5), "ProgramChunks");
     CHECK (fx->flags & 1, "HasEditor");
-    CHECK (fx->params == (feed ? 5 : 287), "params %d (as on the MPC)", fx->params);
+    CHECK (fx->params == (feed ? 5 : mpc ? 289 : 287), "params %d (as on the MPC%s)", fx->params, mpc ? " + Touch X/Y" : "");
     CHECK (feed ? fx->programs >= 1 : fx->programs == 10, "programs %d (INIT, 6 lessons, 3 setups)", fx->programs);
     CHECK (fx->process != NULL, "processReplacing");
     fx->dispatch (fx, 0, 0, 0, NULL, 0);                   /* effOpen */
@@ -116,6 +121,37 @@ int main (int argc, char** argv)
     }
     CHECK (ok, "processReplacing writes clean output");
     CHECK (energy > 1.0, "sound (note 36 = slot 1 on deck A / FEED passes the track): energy %.1f", energy);
+    if (mpc)
+    {
+        char nx[64] = "", ny[64] = "";
+        fx->dispatch (fx, 8, 287, 0, nx, 0); fx->dispatch (fx, 8, 288, 0, ny, 0);
+        CHECK (! strcmp (nx, "Touch X") && ! strcmp (ny, "Touch Y"), "touch pad parameters '%s' '%s'", nx, ny);
+        CHECK (fx->dispatch (fx, 26, 287, 0, NULL, 0) == 1 && fx->dispatch (fx, 26, 288, 0, NULL, 0) == 1, "touch pad automatable");
+        int ss = -1;
+        for (int i = 0; i < 287; i++) { char nm[64] = ""; fx->dispatch (fx, 8, i, 0, nm, 0); if (! strcmp (nm, "A Start/Stop")) ss = i; }
+        CHECK (ss >= 0, "A Start/Stop found");
+        fx->setParam (fx, ss, 0.0f);                       /* the record stops: only the finger moves it */
+        double still = 0, scratch = 0;
+        for (int k = 0; k < 160; k++) { fx->process (fx, outs, outs, 256); if (k >= 120) for (int i = 0; i < 256; i++) still += l[i] * l[i]; }
+        /* the finger: back and forth on a circle (baby scratch, 90 degrees), points in packets of 3 every 53 ms */
+        const double aspect = 510.0 / 443.0;
+        int sent = 0;
+        for (int k = 0; k < 120; k++)
+        {
+            if (k % 10 == 0)
+                for (int j = 0; j < 3; j++, sent++)
+                {
+                    const double a = 1.5708 * sin (sent * 0.12);
+                    fx->setParam (fx, 287, (float) (0.5 + 0.35 * sin (a) / aspect));
+                    fx->setParam (fx, 288, (float) (0.5 + 0.35 * cos (a)));
+                }
+            fx->process (fx, outs, outs, 256);
+            for (int i = 0; i < 256; i++) scratch += l[i] * l[i];
+            usleep (5333);
+        }
+        printf ("touch pad: energy %.2f while scratching, %.4f standing\n", scratch, still);
+        CHECK (scratch > 20.0 * still + 0.5, "finger on the XY pad scratches the stopped record: energy %.2f (still %.4f)", scratch, still);
+    }
     void* chunk = NULL;
     intptr_t n = fx->dispatch (fx, 23, 0, 0, &chunk, 0);   /* effGetChunk */
     CHECK (n > 50 && chunk != NULL && memcmp (chunk, "MPCP", 4) == 0, "chunk %d bytes, the MPC's own format", (int) n);

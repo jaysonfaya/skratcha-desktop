@@ -566,26 +566,50 @@ public:
             {
                 const TouchRec t = touch_[r & (kTouchN - 1)];
                 deskTouchSeen_ = true;
+                if (t.kind == 5) { lastJog_ = t.value; continue; }   // a finger put down: where it is, no movement
                 const double frac = mpc::clamp(((double)t.ns - (double)winStart) / winLen, 0.0, 1.0);
                 const double arrival = blockClock_ + frac * (double)ctx.numFrames;
-                const double gap = touchLastClock_ < 0.0 ? 1e12 : arrival - touchLastClock_;
-                // A finger is sampled at a steady rate, the transport (USB, the MPC software) adds jitter. So the
-                // touches are put on a learned steady clock: the expected time (last + interval), pulled slowly
-                // towards the arrival; the record glides over one interval from touch to touch = steady speed.
-                if (gap < 0.12 * sr_ && touchInterval_ > 0.0)
+                // The MPC software sends the finger in packets (MPC 2.15: every ~53 ms, 2-4 points at once): points
+                // that arrive within 4 ms belong to one packet and are spread over the packet period, one point
+                // interval (period / points per packet) apart. A host that sends evenly = one point per packet.
+                const bool samePkt = touchArrLast_ >= 0.0 && arrival - touchArrLast_ < 0.004 * sr_ && touchLastClock_ >= 0.0;
+                const double sinceLast = touchArrLast_ < 0.0 ? 1e12 : arrival - touchArrLast_;
+                touchArrLast_ = arrival;
+                if (samePkt)
                 {
-                    touchInterval_ += (mpc::clamp(gap, 0.25 * touchInterval_, 4.0 * touchInterval_) - touchInterval_) * 0.08;
-                    double tt = touchLastClock_ + touchInterval_;
-                    tt += (arrival - tt) * 0.15;
-                    tt = mpc::clamp(tt, arrival - touchInterval_, arrival + 0.25 * touchInterval_);
+                    ++touchPktN_;
+                    const double I = touchInterval_ > 0.0 ? touchInterval_ / std::max(1.0, touchPerPkt_) : 0.004 * sr_;
+                    double tt = touchLastClock_ + I;
+                    if (touchInterval_ > 0.0) tt = std::min(tt, arrival + 1.2 * touchInterval_);
                     eventClock_ = std::max(tt, touchLastClock_ + 1.0);
-                    touchGlide_ = mpc::clamp(touchInterval_, 0.001 * sr_, 0.06 * sr_);
+                    touchGlide_ = mpc::clamp(I, 0.001 * sr_, 0.06 * sr_);
                 }
                 else
-                {   // the first touch of a gesture (or after a pause): at its arrival, at once; the interval is learned
-                    if (gap < 0.12 * sr_) touchInterval_ = gap;
-                    eventClock_ = arrival;
-                    touchGlide_ = 1.0;
+                {
+                    if (touchPktN_ > 0 && sinceLast < 0.12 * sr_)
+                        touchPerPkt_ = touchPerPkt_ <= 0.0 ? (double)touchPktN_ : touchPerPkt_ + ((double)touchPktN_ - touchPerPkt_) * 0.3;
+                    touchPktN_ = 1;
+                    const double gap = touchPktArr_ < 0.0 ? 1e12 : arrival - touchPktArr_;
+                    touchPktArr_ = arrival;
+                    // A finger is sampled at a steady rate, the transport (USB, the MPC software) adds jitter. So the
+                    // touches are put on a learned steady clock: the expected time (last + interval), pulled slowly
+                    // towards the arrival; the record glides over one interval from touch to touch = steady speed.
+                    if (gap < 0.12 * sr_ && touchInterval_ > 0.0)
+                    {
+                        touchInterval_ += (mpc::clamp(gap, 0.25 * touchInterval_, 4.0 * touchInterval_) - touchInterval_) * 0.08;
+                        const double I = touchInterval_ / std::max(1.0, touchPerPkt_);
+                        double tt = touchLastClock_ + I;
+                        tt += (arrival - tt) * 0.15;
+                        tt = mpc::clamp(tt, arrival - I, arrival + 0.25 * touchInterval_);
+                        eventClock_ = std::max(tt, touchLastClock_ + 1.0);
+                        touchGlide_ = mpc::clamp(I, 0.001 * sr_, 0.06 * sr_);
+                    }
+                    else
+                    {   // the first touch of a gesture (or after a pause): at its arrival, at once; the interval is learned
+                        if (gap < 0.12 * sr_) touchInterval_ = gap;
+                        eventClock_ = arrival;
+                        touchGlide_ = 1.0;
+                    }
                 }
                 touchLastClock_ = eventClock_;
                 // the glide starts at the block start: it ends one interval after the touch's own place in the block
@@ -808,14 +832,16 @@ public:
     void desktopCommand(int what, double value) override
     {
         if (what == 1) mouseHoldReq_.store(value > 0.5 ? 1 : 2, std::memory_order_release);
-        else if (what == 3 || what == 4)
-        {
-            const uint32_t w = touchW_.load(std::memory_order_relaxed);
-            if (w - touchR_.load(std::memory_order_acquire) >= kTouchN) return;   // full: the value still arrives as a parameter
-            TouchRec& t = touch_[w & (kTouchN - 1)];
-            t.ns = skrdesk::steadyNs(); t.value = (float)value; t.kind = what;
-            touchW_.store(w + 1, std::memory_order_release);
-        }
+        else if (what == 3 || what == 4) desktopTouch(what, value, skrdesk::steadyNs());
+    }
+    // one producer at a time (the shell serialises its calls)
+    void desktopTouch(int kind, double value, uint64_t ns) override
+    {
+        const uint32_t w = touchW_.load(std::memory_order_relaxed);
+        if (w - touchR_.load(std::memory_order_acquire) >= kTouchN) return;   // full: the value still arrives as a parameter
+        TouchRec& t = touch_[w & (kTouchN - 1)];
+        t.ns = ns; t.value = (float)value; t.kind = kind;
+        touchW_.store(w + 1, std::memory_order_release);
     }
 #endif
 
@@ -3610,6 +3636,8 @@ private:
     std::atomic<uint32_t> touchW_{0}, touchR_{0};
     uint64_t touchBlockNs_ = 0;
     double touchLastClock_ = -1.0, touchInterval_ = 0.0, touchGlide_ = 0.0;
+    double touchArrLast_ = -1.0, touchPktArr_ = -1.0, touchPerPkt_ = 0.0;
+    int touchPktN_ = 0;
     bool deskTouchSeen_ = false;
     std::atomic<int> mouseHoldReq_{0};
     bool mouseHold_ = false;

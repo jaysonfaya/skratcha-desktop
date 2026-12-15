@@ -369,6 +369,9 @@ public:
     // (e.g. the mouse holding the record). Called from the message thread; keep them lock-free.
     virtual double desktopValue(int what) { (void)what; return 0.0; }
     virtual void desktopCommand(int what, double value) { (void)what; (void)value; }
+    // a touch with its own arrival time (skrdesk::steadyNs clock): kind 3 = Platter degrees, 4 = Scratch percent,
+    // 5 = Platter degrees where a finger has just been put down (reference only, the record does not move)
+    virtual void desktopTouch(int kind, double value, uint64_t ns) { (void)kind; (void)value; (void)ns; }
     // Optional: custom value text. Return false to use the default formatting.
     virtual bool formatValue(int index, float plainValue, std::string& out) { (void)index; (void)plainValue; (void)out; return false; }
 

@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 env:
-  VERSION: 1.1.0
+  VERSION: 1.2.0
   MPC_REF: 251b696147c802c72e9aab5a65e20a3ef2310573
   SDK_REF: febd2ca5bd9eb16c4a412837196e145566bc981b
 
@@ -62,6 +62,7 @@ jobs:
           A=build/Skratcha_artefacts/Release; F=build/SkratchaFeed_artefacts/Release
           xvfb-run -a -s "-screen 0 1920x1080x24" ./build/skr_host_test_artefacts/Release/skr_host_test "$A/VST3/SKRATCHA.vst3" "$F/VST3/SKRATCHA FEED.vst3"
           xvfb-run -a ./build/skr_vst2_test "$A/VST/libSKRATCHA.so"
+          xvfb-run -a ./build/skr_vst2_test "$A/VST/libSKRATCHA.so" mpc
           xvfb-run -a ./build/skr_vst2_test "$F/VST/libSKRATCHA FEED.so" feed
           xvfb-run -a -s "-screen 0 1920x1080x24" ./build/skr_ui_shot_artefacts/Release/skr_ui_shot shots
       - name: Package

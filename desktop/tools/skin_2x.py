@@ -7,6 +7,10 @@ desktop software (2.15) draws on the MPC's touchscreen in controller mode. Same 
   bounds version 2                 -> version 1 unless they need IndexedEnabling (layout, era, language, deck)
   FilmStrip knobs version 5        -> version 3 (keeps invert and dragOrientation, also AbsoluteRotaryKnob)
 Everything else (images, buttons, labels, IndexedEnabling) stays as it is. The pictures are the same files.
+Then, for MPC 2 only: the platter (a FilmStrip knob with AbsoluteRotaryKnob, which MPC 2.15 does not turn) becomes an
+XY pad on the same place: X = Parameter 287, Y = Parameter 288 (the desktop shell's "Touch X" / "Touch Y", added
+when it runs in the MPC software); the shell turns the finger's position into the platter angle. The pad's puck is
+a transparent picture (sk_touch_puck.png, written next to the output TUI.json).
 
 usage: skin_2x.py IN_TUI.json OUT_TUI.json [--only TAB,TAB]
 """
@@ -95,6 +99,37 @@ def layout(pd):
     return out
 
 
+XY_X, XY_Y, PUCK = "Parameter 287", "Parameter 288", "sk_touch_puck.png"
+
+
+def platter_to_xy(node):
+    """every rotary platter knob -> XY pad (returns how many)"""
+    n = 0
+    if isinstance(node, dict):
+        cd = node.get("componentData")
+        if cd and cd["type"] == "Knob" and cd["data"].get("dragOrientation") == "AbsoluteRotaryKnob":
+            cd["type"] = "XYPad"
+            cd["data"] = {"version": 1, "xPositionHandle": XY_X, "yPositionHandle": XY_Y, "image": PUCK}
+            n += 1
+        for v in node.values():
+            n += platter_to_xy(v)
+    elif isinstance(node, list):
+        for v in node:
+            n += platter_to_xy(v)
+    return n
+
+
+def write_puck(path):
+    import struct, zlib
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    raw = b"".join(b"\x00" + b"\x00\x00\x00\x00" * 4 for _ in range(4))
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 6, 0, 0, 0)) + \
+        chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+    with open(path, "wb") as f:
+        f.write(png)
+
+
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     only = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else None
@@ -125,6 +160,13 @@ def main():
     for k in b:
         if a[k] != b[k]:
             raise SystemExit("layout changed on tab " + k)
+    if "--no-xy" not in sys.argv:
+        n = platter_to_xy(out)
+        if n == 0:
+            raise SystemExit("no rotary platter found")
+        import os
+        write_puck(os.path.join(os.path.dirname(os.path.abspath(dst)), PUCK))
+        print("platter -> XY pad:", n)
     with open(dst, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"))
     print("tabs:", [x["tabName"] for x in tabs], "components:", len(newlocal))
