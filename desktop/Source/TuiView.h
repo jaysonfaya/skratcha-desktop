@@ -94,6 +94,7 @@ private:
     float dragStartValue = 0, dragStartAngle = 0;
     juce::Point<float> dragStart;
     bool dragMoved = false, holdingRecord = false;
+    float wheelRows = 0.0f;                         /* mouse wheel on a list: what is left of a row */
     juce::String bubble;
     juce::Point<float> bubbleAt;
 

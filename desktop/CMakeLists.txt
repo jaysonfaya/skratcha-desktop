@@ -6,7 +6,7 @@
 #   cmake -S desktop -B build -DCMAKE_BUILD_TYPE=Release       (JUCE is fetched, or -DJUCE_DIR=<checkout>)
 #   cmake --build build --config Release
 cmake_minimum_required(VERSION 3.22)
-project(SkratchaDesktop VERSION 1.4.0 LANGUAGES C CXX)
+project(SkratchaDesktop VERSION 1.5.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 cmake_policy(SET CMP0091 NEW)
@@ -160,7 +160,7 @@ function(skr_plugin target name code synth engine)
     FORMATS ${formats}
     IS_SYNTH ${synth}
     NEEDS_MIDI_INPUT ${synth}
-    NEEDS_MIDI_OUTPUT FALSE
+    NEEDS_MIDI_OUTPUT ${synth}
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE

@@ -2,6 +2,8 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "TuiView.h"
+#include <array>
+#include <vector>
 
 class EngineProcessor;
 
@@ -26,7 +28,31 @@ private:
     void refresh();
 };
 
-class SkratchaEditor : public juce::AudioProcessorEditor, private juce::Timer
+/* MIDI: the last scratches as MIDI - drag them into the DAW, save them, what is what */
+class MidiPanel : public juce::Component, private juce::Timer
+{
+public:
+    explicit MidiPanel (EngineProcessor&);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void visibilityChanged() override;
+    std::function<void()> onClose;
+private:
+    EngineProcessor& proc;
+    int scratches = 0, points = 0;
+    double seconds = 0.0;
+    bool port = false, any = false, dragging = false, over = false;
+    juce::String note;
+    std::vector<std::array<float, 3>> curve;                    /* time, way (turns), 1 = hand on / 0 = off */
+    std::vector<std::array<float, 2>> cuts;
+    size_t lastSize = 0;
+    void timerCallback() override;
+    void refresh();
+};
+
+class SkratchaEditor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, private juce::Timer
 {
 public:
     explicit SkratchaEditor (EngineProcessor&);
@@ -36,14 +62,16 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     TuiView& screen() { return view; }
     void showPhone (bool on);
+    void showMidi (bool on);
     float scale() const;
 
 private:
     EngineProcessor& proc;
     TuiView view;
     PhonePanel phonePanel;
+    MidiPanel midiPanel;
     std::vector<juce::Rectangle<float>> tabRects;
-    juce::Rectangle<float> presetRect, sizeRect, phoneRect;
+    juce::Rectangle<float> presetRect, sizeRect, phoneRect, midiRect;
     int lastPhones = -1;
     std::unique_ptr<juce::FileChooser> chooser;
     int lastLang = -1;

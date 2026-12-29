@@ -48,6 +48,19 @@ struct MidiPorts
     virtual std::string name() const = 0;
 };
 
+// The recording output: a MIDI port whose name contains `name` (Windows: made with loopMIDI), or an own virtual port
+// (macOS, Linux). Called from one background thread.
+struct TakePort
+{
+    virtual ~TakePort() = default;
+    virtual bool open(const char* name) = 0;
+    virtual void close() = 0;
+    virtual bool send(const uint8_t* b) = 0;
+};
+using TakePortFactory = TakePort* (*)();
+void setTakePortFactory(TakePortFactory f);
+TakePort* createTakePort();
+
 // The shell registers a factory once (process wide); tests register an emulated SC6000M.
 using MidiPortsFactory = MidiPorts* (*)();
 void setMidiPortsFactory(MidiPortsFactory f);

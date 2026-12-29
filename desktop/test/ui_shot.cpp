@@ -3,6 +3,7 @@
  *   skr_ui_shot <dir> */
 #include "../Source/EngineProcessor.h"
 #include "../Source/SkratchaEditor.h"
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -15,7 +16,7 @@ int main (int argc, char** argv)
     proc->prepareToPlay (48000, 512);
     juce::AudioBuffer<float> b (2, 512);
     juce::MidiBuffer m;
-    int fails = 0;
+    int fails = 0, midiSeen = 0;
     auto run = [&] (int blocks) { for (int k = 0; k < blocks; k++) { b.clear(); m.clear(); proc->processBlock (b, m); juce::Thread::sleep (2); } };
     run (40);
     /* deck A plays */
@@ -74,6 +75,34 @@ int main (int argc, char** argv)
             ed->showPhone (false);
         }
         proc->setPhone (false);
+        /* MIDI: a scratch with the mouse hand becomes a take with a curve */
+        {
+            const int jog = proc->paramIndex ("Platter"), cutP = proc->paramIndex ("Cut Latch");
+            run (400);
+            proc->engine().desktopCommand (1, 1.0);
+            for (int k = 0; k < 500; ++k)
+            {
+                proc->setFromUi (jog, (float) std::fmod (1.5 + 0.12 * std::sin (k * 0.12), 1.0));
+                if (cutP >= 0) proc->setFromUi (cutP, (k / 25) % 3 == 1 ? 1.0f : 0.0f);
+                b.clear(); m.clear(); proc->processBlock (b, m); juce::Thread::sleep (10);
+                for (const auto md : m) if (md.numBytes == 3) ++midiSeen;
+            }
+            if (cutP >= 0) proc->setFromUi (cutP, 0.0f);
+            proc->engine().desktopCommand (1, 0.0); run (60);
+            const auto t = proc->take();
+            printf ("MIDI: %d messages from the plug-in's MIDI output, take %.1f s, %d scratches, %d bytes\n", midiSeen, t.seconds, t.scratches, (int) t.mid.size());
+            if (midiSeen < 100 || t.scratches < 1) { printf ("FAIL: MIDI\n"); fails++; }
+            const auto f = proc->writeTake(); if (! f.existsAsFile()) { printf ("FAIL: take file\n"); fails++; }
+            for (int lg = 0; lg < 2; ++lg)
+            {
+                proc->setFromUi (lang, (float) lg); ed->showMidi (true); run (5);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+                auto im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+                juce::PNGImageFormat png; juce::FileOutputStream os (out.getChildFile (lg ? "MIDI_EN.png" : "MIDI_DE.png"));
+                os.setPosition (0); os.truncate(); png.writeImageToStream (im, os);
+            }
+            ed->showMidi (false); proc->setFromUi (lang, 0.0f);
+        }
         /* a smaller window renders too */
         ed->setSize (960, juce::roundToInt ((628 + 46) * 0.75));
         juce::MessageManager::getInstance()->runDispatchLoopUntil (150);

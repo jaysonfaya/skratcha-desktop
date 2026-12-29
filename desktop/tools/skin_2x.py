@@ -107,7 +107,7 @@ def platter_to_xy(node):
     n = 0
     if isinstance(node, dict):
         cd = node.get("componentData")
-        if cd and cd["type"] == "Knob" and cd["data"].get("dragOrientation") == "AbsoluteRotaryKnob":
+        if cd and (cd["type"] == "XYPad" or (cd["type"] == "Knob" and cd["data"].get("dragOrientation") == "AbsoluteRotaryKnob")):
             cd["type"] = "XYPad"
             cd["data"] = {"version": 1, "xPositionHandle": XY_X, "yPositionHandle": XY_Y, "image": PUCK}
             n += 1

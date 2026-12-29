@@ -19,8 +19,8 @@ permissions:
   contents: write
 
 env:
-  VERSION: 1.4.0
-  MPC_REF: 251b696147c802c72e9aab5a65e20a3ef2310573
+  VERSION: 1.5.0
+  MPC_REF: 5def2f5c677eae8c5490078930b8f0f2e69cafc8
   SDK_REF: febd2ca5bd9eb16c4a412837196e145566bc981b
 
 jobs:
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: MPC reference (jaysonfaya/skratcha 2.9.2) and the official MPC Plugin SDK
+      - name: MPC reference (jaysonfaya/skratcha 3.1.0) and the official MPC Plugin SDK
         run: |
           git clone -q https://github.com/jaysonfaya/skratcha ref && git -C ref checkout -q $MPC_REF
           git clone -q https://github.com/inmusic-software/mpc-plugin-builder-sdk sdk && git -C sdk checkout -q $SDK_REF
@@ -56,6 +56,10 @@ jobs:
           cmake --build build
       - name: Touch scratching (timestamped platter path against a simulated finger, real time)
         run: ./build/skr_touch_test /tmp/skr_touch
+      - name: Scratches as MIDI (record, play back, edit), vocal search
+        run: |
+          g++ -O2 -std=c++17 -w -DSKR_DESKTOP=1 '-DTOUCH_SRC=SKRATCHA::kSrcPhone' -I desktop/engine -I plugin/src -o take_test tools/take_test.cpp desktop/engine/skr_desktop.cpp -ldl -lpthread
+          mkdir -p /tmp/tt && cp -r plugin/Content plugin/plugin.json /tmp/tt/ && MPC_PLUGIN_FOLDER=/tmp/tt ./take_test
       - name: Phone web app (a pretend phone with bad Wi-Fi, real time; then the page itself in Chrome)
         env:
           SKR_RELAX: 4

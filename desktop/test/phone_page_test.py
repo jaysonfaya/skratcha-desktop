@@ -11,7 +11,7 @@ def check(ok, what, info=""):
 
 async def main():
     exe = os.environ.get("CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
-    p = subprocess.Popen([demo, work, "45", work + "/log.csv"], stdout=subprocess.PIPE, text=True); url = p.stdout.readline().strip(); print(url)
+    p = subprocess.Popen([demo, work, "90", work + "/log.csv"], stdout=subprocess.PIPE, text=True); url = p.stdout.readline().strip(); print(url)
     async with async_playwright() as pw:
         b = await pw.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         errs = []
@@ -40,6 +40,15 @@ async def main():
         await tap(".pad:nth-child(3)"); check(await pg.evaluate("document.querySelectorAll('.pad')[2].classList.contains('on')"), "sample key 3")
         await tap("#db"); check(await pg.evaluate("document.getElementById('db').classList.contains('on')"), "deck B"); await tap("#da")
         await pg.wait_for_timeout(600); await pg.screenshot(path=shots + "/phone_landscape.png")
+        # the looks: the plug-in's look shows here, choosing one here changes the plug-in
+        check(await pg.evaluate("lk") == 5, "look of the plug-in at the start", str(await pg.evaluate("lk")))
+        for i in range(10):
+            await tap("#look"); await pg.wait_for_timeout(250)
+            if i == 0: await pg.wait_for_timeout(500); await pg.screenshot(path=shots + "/phone_looks.png")
+            await tap("#lg .k:nth-child(%d)" % (i + 1)); await tap("#kc"); await pg.wait_for_timeout(1100)
+            check(await pg.evaluate("lk") == i and await pg.evaluate("S.st") == i, "look %d: phone and plug-in" % i)
+            if i in (3, 7, 9): await pg.screenshot(path=shots + "/phone_look%d.png" % i)
+        await tap("#look"); await tap("#lg .k:nth-child(6)"); await tap("#kc"); await pg.wait_for_timeout(1000)
         # hold still
         await touch("touchStart", 1, *at(.1)); await pg.wait_for_timeout(300); t0 = time.monotonic() * 1000; await pg.wait_for_timeout(1500); t1 = time.monotonic() * 1000
         # scratch: a sine, touches as fast as the browser takes them; the true angle comes from our own clock

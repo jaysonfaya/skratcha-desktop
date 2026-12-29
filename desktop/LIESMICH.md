@@ -1,4 +1,4 @@
-# SKRATCHA Desktop 1.3.0 – JJ DA PLUG
+# SKRATCHA Desktop 1.5.0 – JJ DA PLUG
 
 Zwei Scratch-Plattenspieler mit Battle-Crossfader, Browser, Scratch-Lehrer und Denon-SC6000M-Anbindung. Es ist dieselbe
 Engine wie SKRATCHA 2.9.2 auf der MPC Live, hier als VST3, VST2 (für MPC 2), AU und Standalone. Dazu kommt
@@ -78,6 +78,40 @@ Puffer deiner Soundkarte). Eine kleine Puffergröße in der DAW (128 oder 256) h
 
 **Sicherheit:** Nur Geräte im Heimnetz kommen durch, und nur mit dem 6-stelligen Code. Ausschalten: im HANDY-Fenster auf
 „HANDY IST AN“ tippen.
+
+Der runde Knopf oben (kleiner Plattenspieler) wechselt den Look: dieselben zehn Plattenspieler wie im Plugin, immer gleich
+auf Handy und Plugin.
+
+## Scratches als MIDI (neu in 1.5)
+
+Oben auf **MIDI** tippen. Der letzte Take ist als Kurve zu sehen. **Das Feld mit der Maus in eine Spur der DAW ziehen**,
+fertig. Der Take beginnt auf seinem Takt, wenn die DAW beim Scratchen lief. Die Spur muss SKRATCHA als Instrument haben.
+
+Live aufnehmen: Der MIDI-Ausgang von SKRATCHA ist der Eingang der MIDI-Spur. MPC-Software 2.15 gibt den MIDI-Ausgang von
+Plugins nicht weiter. Dafür in loopMIDI einen Port **SKRATCHA** anlegen und die MPC-Software neu starten. Nur einen der
+beiden Wege benutzen.
+
+| MIDI | Bedeutung |
+|---|---|
+| Note 96 | Hand auf der Platte, Länge = wie lange |
+| Pitch Bend | Bewegung seit dem Zugreifen, ganzer Bereich = 2 Umdrehungen vor / zurück, gerade Linie = die Platte steht |
+| CC 16 (+ 48 fein) | Stelle im Sample, an der die Hand zugreift (0 = Anfang, 127 = Ende) |
+| Note 97 | CUT, Länge = wie lange stumm |
+| CC 8 | Crossfader, 0 = A, 127 = B |
+| Note 104–111 | Sample 1–8 |
+| Note 98 / 99, 100 / 101 | Start / Stop, Deck A / Deck B |
+| Note 102, 103, 114 | Cue, Reverse (Länge), Slip (Länge) |
+| Note 112 / 113 | 33 / 45 |
+| CC 14, CC 15 | Pitch (64 = Mitte), Volume |
+
+Ein Take spielt immer auf den Samples, die gerade geladen sind. Quantisieren verschiebt die Hände gegen ihre Kurve.
+MIDI von SKRATCHA auf der MPC und am PC ist gleich, Takes laufen auf beiden.
+
+## Vocals suchen (neu in 1.5)
+
+BROWSER > **VOCALS**: SKRATCHA durchsucht alle Laufwerke im Hintergrund nach Vocals, nach den Namen von Dateien und
+Ordnern (Vocal, Vox, Acapella, Adlib, Rap ...). Beim nächsten Mal ist die Liste sofort da. NEU LESEN sucht noch einmal.
+Mausrad oder Wischen blättert.
 
 ## Denon SC6000M
 

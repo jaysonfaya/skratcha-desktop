@@ -311,7 +311,7 @@ struct PhoneServer::Impl
             if (c == 'k')                                                       // k <number> <value>: a key, at once
             {
                 const double v = std::strtod(e, nullptr); const int kind = (int)t;
-                if (kind >= kPhFire && kind <= kPhSpeed && std::isfinite(v)) ev(kind, v, 0.0);
+                if (kind >= kPhFire && kind <= kPhStyle && std::isfinite(v)) ev(kind, v, 0.0);
                 return;
             }
             if (c == 'm')                                                       // m <t> <turns> [<t> <turns> ...]

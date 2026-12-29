@@ -91,4 +91,12 @@ struct Client
     }
 };
 
+struct Out                                   // the recording output (skr_seq.h: Out)
+{
+    std::unique_ptr<skrdesk::TakePort> p;
+    bool open(const char* name) { if (!p) p.reset(skrdesk::createTakePort()); return p && p->open(name); }
+    void close() { if (p) p->close(); }
+    bool send(const uint8_t* b) { return p && p->send(b); }
+};
+
 } // namespace skrseq

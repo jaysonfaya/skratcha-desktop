@@ -120,6 +120,30 @@ struct JucePorts final : skrdesk::MidiPorts, juce::MidiInputCallback
     std::string name() const override { return devName.toStdString(); }
 };
 skrdesk::MidiPorts* makePorts() { return new JucePorts(); }
+
+/* the recording output: "SKRATCHA" made in loopMIDI (Windows), an own virtual port elsewhere */
+struct JuceTakePort final : skrdesk::TakePort
+{
+    std::unique_ptr<juce::MidiOutput> out;
+    bool open (const char* name) override
+    {
+        close();
+        for (auto& d : juce::MidiOutput::getAvailableDevices())
+            if (d.name.containsIgnoreCase (name) && (out = juce::MidiOutput::openDevice (d.identifier)) != nullptr) { skr::log ("MIDI-AUFNAHME: Port " + d.name); return true; }
+       #if ! JUCE_WINDOWS
+        out = juce::MidiOutput::createNewDevice (name);
+       #endif
+        return out != nullptr;
+    }
+    void close() override { out.reset(); }
+    bool send (const uint8_t* b) override
+    {
+        if (out == nullptr) return false;
+        out->sendMessageNow (juce::MidiMessage ((int) b[0], (int) b[1], (int) b[2]));
+        return true;
+    }
+};
+skrdesk::TakePort* makeTakePort() { return new JuceTakePort(); }
 }
 
 /* the built-in records (plugin/Content/Samples) go to Documents/JJ DA PLUG/SKRATCHA/Content/Samples */
@@ -194,11 +218,6 @@ juce::AudioProcessorParameter::Category EngineParam::getCategory() const
 {
     return isAutomatable() ? genericParameter : otherMeter;
 }
-TouchXYParam::TouchXYParam (EngineProcessor& o, int a)
-    : juce::AudioProcessorParameterWithID (juce::ParameterID { a == 0 ? "touchx" : "touchy", 1 }, a == 0 ? "Touch X" : "Touch Y"),
-      axis (a), owner (o) {}
-void TouchXYParam::setValue (float v) { value.store (v); owner.touchXY (axis, v); }
-
 juce::StringArray EngineParam::getAllValueStrings() const
 {
     const auto& p = owner.eng->param (index);
@@ -225,7 +244,7 @@ EngineProcessor::EngineProcessor() : juce::AudioProcessor (buses())
     skr::baseDir().getChildFile ("My Samples").createDirectory();
 #if ! SKR_IS_FEED
     static std::once_flag once;
-    std::call_once (once, [] { unpackSamples(); skrdesk::setMidiPortsFactory (&makePorts); });
+    std::call_once (once, [] { unpackSamples(); skrdesk::setMidiPortsFactory (&makePorts); skrdesk::setTakePortFactory (&makeTakePort); });
 #endif
     eng.reset (mpcDesktopCreate());
     mpc::DesktopHost h;
@@ -250,12 +269,11 @@ EngineProcessor::EngineProcessor() : juce::AudioProcessor (buses())
     jogIndex = paramIndex ("Platter");
     scratchIndex = paramIndex ("Scratch");
 #if ! SKR_IS_FEED
-    if (mpcHost)
-    {   // Parameter 287 / 288: the XY pad over the platter in the MPC 2 skin (tools/skin_2x.py)
-        addParameter (new TouchXYParam (*this, 0));
-        addParameter (new TouchXYParam (*this, 1));
-        xyFlip = skr::baseDir().getChildFile ("touch-richtung-umdrehen.txt").existsAsFile();
-    }
+    /* the XY field over the record (engine parameters 287 / 288, as on the MPC): the shell turns it into the platter angle */
+    touchXIndex = paramIndex ("Touch X");
+    touchYIndex = paramIndex ("Touch Y");
+    jassert (touchXIndex == 287 && touchYIndex == 288);
+    xyFlip = skr::baseDir().getChildFile ("touch-richtung-umdrehen.txt").existsAsFile();
 #endif
     skr::log (juce::String (JucePlugin_Name) + " " + JucePlugin_VersionString + " geladen (" + juce::SystemStats::getOperatingSystemName() + ", Host "
               + hp + (mpcHost ? " = MPC-Software: Touchscreen-Modus" : "") + ", " + juce::String (eng->numParams()) + " Parameter"
@@ -273,6 +291,14 @@ EngineProcessor::~EngineProcessor()
 
 const juce::String EngineProcessor::getName() const { return JucePlugin_Name; }
 bool EngineProcessor::acceptsMidi() const { return eng->info().isInstrument || eng->info().wantsMidi; }
+bool EngineProcessor::producesMidi() const
+{
+#if SKR_IS_FEED
+    return false;
+#else
+    return true;            /* the scratches as notes and curves */
+#endif
+}
 double EngineProcessor::getTailLengthSeconds() const { return 0.0; }
 
 bool EngineProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -292,6 +318,7 @@ void EngineProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     eng->internalSetBlockSize (maxChunk);
     eng->internalResume();
     zero.assign ((size_t) 4096, 0.0f);
+    midiOut.ensureSize (8192);
 #if ! SKR_IS_FEED
     if (! phTried) { phTried = true; phoneCode(); if (phWanted) setPhone (true); }     /* it was on last time */
 #endif
@@ -358,10 +385,18 @@ void EngineProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         eng->internalProcess (in, o, n);
 #else
         eng->internalProcess (nullptr, o, n);
+        {
+            uint8_t b[3]; int off = 0;
+            while (eng->desktopMidiOut (b, off)) midiOut.addEvent (b, 3, pos + juce::jlimit (0, n - 1, off));
+        }
 #endif
         pos += n;
     }
     midi.clear();
+#if ! SKR_IS_FEED
+    midi.swapWith (midiOut);
+    midiOut.clear();
+#endif
 }
 
 /* the engine reports a parameter (its reporter thread): the timer passes it on */
@@ -389,7 +424,7 @@ void EngineProcessor::timerCallback()
             /* MPC 2 draws the touchscreen from the values it is told about: there the displays (label, strobe,
                texts, LEDs) are reported too; other hosts only get the sound parameters */
             if (i < (int) hostParams.size() && (mpcHost || hostParams[(size_t) i]->isAutomatable()) && ! inSetState.load()
-                && i != jogIndex && i != scratchIndex)
+                && i != jogIndex && i != scratchIndex && i != touchXIndex && i != touchYIndex)
                 hostParams[(size_t) i]->sendValueChangedMessageToListeners (eng->getNormalised (i));
         }
     }
@@ -417,6 +452,20 @@ void EngineProcessor::setFromUi (int i, float v)
     if (hostParams[(size_t) i]->isAutomatable()) hostParams[(size_t) i]->setValueNotifyingHost (v);
     else { eng->setNormalised (i, v); engineValueSet (i, v); }
     uiChanges.fetch_add (1);
+}
+EngineProcessor::TakeInfo EngineProcessor::take()
+{
+    TakeInfo t;
+    eng->desktopTake (t.mid, t.scratches, t.seconds, t.port);
+    return t;
+}
+juce::File EngineProcessor::writeTake()
+{
+    const auto t = take();
+    if (t.mid.empty()) return {};
+    auto f = skr::baseDir().getChildFile ("SKRATCHA MIDI").getChildFile ("SKRATCHA " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S") + ".mid");
+    f.getParentDirectory().createDirectory();
+    return f.replaceWithData (t.mid.data(), t.mid.size()) ? f : juce::File();
 }
 /* ---- the phone web app ---- */
 #if ! SKR_IS_FEED
@@ -455,6 +504,7 @@ double EngineProcessor::phoneDelayMs() const { return phone != nullptr ? phone->
 /* Platter / Scratch: the engine plays each value at its arrival time (desktopCommand 3/4) */
 void EngineProcessor::engineValueSet (int i, float v)
 {
+    if (i >= 0 && (i == touchXIndex || i == touchYIndex)) { if (mpcHost && ! inSetState.load()) touchXY (i == touchXIndex ? 0 : 1, v); return; }
     if (i < 0 || (i != jogIndex && i != scratchIndex) || inSetState.load()) return;
     const auto& p = eng->param (i);
     {

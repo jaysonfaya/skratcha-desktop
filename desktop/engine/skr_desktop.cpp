@@ -64,6 +64,7 @@ std::string U(const fs::path& p) { return p.string(); }
 #endif
 std::atomic<MidiPortsFactory> gFactory{nullptr};
 std::atomic<LogSink> gLog{nullptr};
+std::atomic<TakePortFactory> gTake{nullptr};
 } // namespace
 
 FILE* u8fopen(const char* path, const char* mode)
@@ -292,6 +293,9 @@ void shmRemove(int channel) { shm_unlink(shmName(channel).c_str()); }
 
 void setMidiPortsFactory(MidiPortsFactory f) { gFactory.store(f); }
 MidiPorts* createMidiPorts() { MidiPortsFactory f = gFactory.load(); return f != nullptr ? f() : nullptr; }
+
+void setTakePortFactory(TakePortFactory f) { gTake.store(f); }
+TakePort* createTakePort() { TakePortFactory f = gTake.load(); return f != nullptr ? f() : nullptr; }
 
 void setLogSink(LogSink s) { gLog.store(s); }
 void logLine(const char* line)

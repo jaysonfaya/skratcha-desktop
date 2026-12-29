@@ -48,25 +48,6 @@ private:
     EngineProcessor& owner;
 };
 
-/* MPC 2 only: the finger on the platter as an XY pad on the MPC touchscreen (0..1 each). MPC 2.15 does not turn
-   the on-screen record with its rotary knob, XY pads it does play (as with STRUMMA); the shell turns X/Y into the
-   platter angle. Parameter 287 = X, 288 = Y (behind the engine's 287). */
-class TouchXYParam : public juce::AudioProcessorParameterWithID
-{
-public:
-    TouchXYParam (EngineProcessor& o, int axis);
-    float getValue() const override { return value.load(); }
-    void setValue (float v) override;
-    float getDefaultValue() const override { return 0.5f; }
-    juce::String getName (int maxLen) const override { return juce::String (axis == 0 ? "Touch X" : "Touch Y").substring (0, maxLen); }
-    juce::String getLabel() const override { return {}; }
-    float getValueForText (const juce::String& t) const override { return t.getFloatValue(); }
-    const int axis;
-private:
-    EngineProcessor& owner;
-    std::atomic<float> value { 0.5f };
-};
-
 class EngineProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
@@ -83,7 +64,7 @@ public:
     bool hasEditor() const override { return true; }
     const juce::String getName() const override;
     bool acceptsMidi() const override;
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override;
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override;
     int getNumPrograms() override;
@@ -123,6 +104,11 @@ public:
     double phoneDelayMs() const;
     juce::String phoneCode();
 
+    /* the last scratches as a MIDI file (SKRATCHA only) */
+    struct TakeInfo { int scratches = 0; double seconds = 0.0; bool port = false; std::vector<uint8_t> mid; };
+    TakeInfo take();
+    juce::File writeTake();                                     /* Documents/JJ DA PLUG/SKRATCHA/SKRATCHA MIDI/...mid */
+
     std::atomic<float> uiScale { 0.0f };
     std::atomic<int> uiTab { 0 };
 
@@ -144,9 +130,10 @@ private:
     juce::AbstractFifo uiFifo { 512 };
     mpc::MidiEvent uiBuf[512];
     juce::SpinLock uiWrite;
+    juce::MidiBuffer midiOut;
     std::atomic<bool> inSetState { false };
     bool mpcHost = false;
-    int jogIndex = -1, scratchIndex = -1;
+    int jogIndex = -1, scratchIndex = -1, touchXIndex = -1, touchYIndex = -1;
     /* touch measurement (message thread / host thread): gaps between the values of one gesture */
     juce::SpinLock touchLock;
     double tFirst = 0, tLast = 0, gapMin = 1e9, gapMax = 0;

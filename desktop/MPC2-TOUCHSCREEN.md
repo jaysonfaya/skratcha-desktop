@@ -1,4 +1,4 @@
-# SKRATCHA 1.3.0 auf dem MPC-Touchscreen (MPC 2.15, Controller-Modus) – JJ DA PLUG
+# SKRATCHA 1.5.0 auf dem MPC-Touchscreen (MPC 2.15, Controller-Modus) – JJ DA PLUG
 
 Mit diesem Paket zeigt MPC 2.15 am PC die SKRATCHA-Oberfläche auf dem Touchscreen der MPC (z. B. MPC Live im
 Controller-Modus), genau wie auf der Live III, und du scratchst die Platte mit dem Finger auf dem Teller.
@@ -31,7 +31,7 @@ Im ZIP:
    SKRATCHA.dll auf dem Laufwerk:
 
 ```powershell
-$v = "1.3.0"; $zip = "$env:USERPROFILE\Downloads\SKRATCHA-$v-MPC2-Touchscreen.zip"; $tmp = "$env:TEMP\SKRATCHA-$v"
+$v = "1.5.0"; $zip = "$env:USERPROFILE\Downloads\SKRATCHA-$v-MPC2-Touchscreen.zip"; $tmp = "$env:TEMP\SKRATCHA-$v"
 $syn = "C:\ProgramData\Akai\MPC\Synths\JJ DA PLUG - VST - SKRATCHA"; $bak = "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\Sicherung vor $v"
 New-Item -ItemType Directory -Force -Path $bak | Out-Null; if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }; Expand-Archive $zip $tmp
 $neu = Get-ChildItem $tmp -Recurse -Directory -Filter "JJ DA PLUG - VST - SKRATCHA" | Select-Object -First 1
@@ -51,7 +51,7 @@ Copy-Item $neu.FullName "C:\ProgramData\Akai\MPC\Synths\" -Recurse; Move-Item "$
 
    Am Ende stehen im Oberflächen-Ordner nur `Plugin Skins` und `version.xml`.
 4. MPC 2 starten → **Preferences → Plugins → Rescan** (wichtig: das Plugin hat zwei Parameter mehr).
-5. SKRATCHA neu laden (Programm neu anlegen). In `log.txt` steht „SKRATCHA 1.3.0 geladen … Touchscreen-Modus“.
+5. SKRATCHA neu laden (Programm neu anlegen). In `log.txt` steht „SKRATCHA 1.5.0 geladen … Touchscreen-Modus“.
 6. Auf DECK eine Platte antippen, START, dann am Rand des Tellers drehen.
 
 ## Zurück (Rückweg)
@@ -59,7 +59,7 @@ Copy-Item $neu.FullName "C:\ProgramData\Akai\MPC\Synths\" -Recurse; Move-Item "$
 MPC 2 schließen, PowerShell als Administrator:
 
 ```powershell
-$bak = "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\Sicherung vor 1.3.0"; $syn = "C:\ProgramData\Akai\MPC\Synths\JJ DA PLUG - VST - SKRATCHA"
+$bak = "$env:USERPROFILE\Documents\JJ DA PLUG\SKRATCHA\Sicherung vor 1.5.0"; $syn = "C:\ProgramData\Akai\MPC\Synths\JJ DA PLUG - VST - SKRATCHA"
 Copy-Item "$bak\SKRATCHA-alt.dll" (Get-Content "$bak\pfad-der-dll.txt") -Force
 Remove-Item $syn -Recurse -Force; if (Test-Path "$bak\Oberflaeche-alt") { Copy-Item "$bak\Oberflaeche-alt" $syn -Recurse }
 ```

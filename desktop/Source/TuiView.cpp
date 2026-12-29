@@ -88,6 +88,11 @@ void TuiView::load()
         auto hp = [&] (const juce::String& h) { auto it = map.find (h); return it != map.end() ? it->second : -1; };
         out.r = r;
         if (type == "Image") { out.kind = Kind::Image; out.image = data["image"].toString(); return out.image.isNotEmpty(); }
+        if (type == "XYPad")
+        {   /* the finger field over the record: the mouse turns the platter (exact angle, held until let go) */
+            out.kind = Kind::Knob; out.image = {}; out.frames = 1; out.drag = Drag::Rotary; out.param = proc.paramIndex ("Platter");
+            return true;
+        }
         if (type == "Knob")
         {
             out.kind = Kind::Knob; out.image = data["filmStrip"].toString(); out.frames = juce::jmax (1, (int) data["numFrames"]);
@@ -444,6 +449,14 @@ void TuiView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelD
     auto& p = tabs[(size_t) current].nodes[(size_t) ni].prims[(size_t) pk];
     if (p.kind != Kind::Knob) return;
     const float dy = (w.isReversed ? -w.deltaY : w.deltaY);
+    const bool files = p.param == proc.paramIndex ("File Scroll"), folders = p.param == proc.paramIndex ("Folder Scroll");
+    if (files || folders)
+    {   /* lists: one notch = 3 rows, a touch pad scrolls smoothly */
+        wheelRows -= dy * 12.0f;
+        const int rows = (int) wheelRows;
+        if (rows != 0) { wheelRows -= (float) rows; proc.engine().desktopCommand (files ? 8 : 7, (double) rows); }
+        return;
+    }
     if (p.drag == Drag::Rotary)
     {   /* nudge: a short push on the record */
         float v = value (p.param) + dy * 0.02f;
