@@ -372,6 +372,9 @@ public:
     // a touch with its own arrival time (skrdesk::steadyNs clock): kind 3 = Platter degrees, 4 = Scratch percent,
     // 5 = Platter degrees where a finger has just been put down (reference only, the record does not move)
     virtual void desktopTouch(int kind, double value, uint64_t ns) { (void)kind; (void)value; (void)ns; }
+    // the phone web app (skr_phone.h): an event with its play time; PhoneKind in skr_phonecurve.h. One caller at a time.
+    virtual void desktopPhone(int kind, double value, double playNs) { (void)kind; (void)value; (void)playNs; }
+    virtual std::string desktopText(int what) { (void)what; return std::string(); }   // 0-7 / 8-15: names of the 8 records of deck A / B
     // Optional: custom value text. Return false to use the default formatting.
     virtual bool formatValue(int index, float plainValue, std::string& out) { (void)index; (void)plainValue; (void)out; return false; }
 

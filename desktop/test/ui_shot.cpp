@@ -4,6 +4,7 @@
 #include "../Source/EngineProcessor.h"
 #include "../Source/SkratchaEditor.h"
 #include <cstdio>
+#include <cstring>
 
 int main (int argc, char** argv)
 {
@@ -56,6 +57,23 @@ int main (int argc, char** argv)
             }
         }
         proc->setFromUi (layout, 0.0f);
+        /* HANDY: one tap = the server is on, the QR code shows */
+        for (int lg = 0; lg < 2; ++lg)
+        {
+            proc->setFromUi (lang, (float) (1 - lg));
+            ed->showPhone (true); run (10);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (400);
+            if (! proc->phoneOn() || proc->phonePort() == 0) { printf ("FAIL: HANDY\n"); fails++; }
+            juce::StreamingSocket c;
+            if (! c.connect ("127.0.0.1", proc->phonePort(), 2000)) { printf ("FAIL: HANDY Port\n"); fails++; }
+            else { const char* q = "GET / HTTP/1.1\r\nHost: x\r\n\r\n"; c.write (q, (int) strlen (q)); char b[64] = {}; c.waitUntilReady (true, 2000); c.read (b, 60, false); printf ("HANDY: %.15s, Port %d\n", b, proc->phonePort()); if (strncmp (b, "HTTP/1.1 200", 12) != 0) fails++; }
+            auto im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            juce::PNGImageFormat png;
+            juce::FileOutputStream os (out.getChildFile (lg ? "HANDY_DE.png" : "HANDY_EN.png"));
+            os.setPosition (0); os.truncate(); png.writeImageToStream (im, os);
+            ed->showPhone (false);
+        }
+        proc->setPhone (false);
         /* a smaller window renders too */
         ed->setSize (960, juce::roundToInt ((628 + 46) * 0.75));
         juce::MessageManager::getInstance()->runDispatchLoopUntil (150);

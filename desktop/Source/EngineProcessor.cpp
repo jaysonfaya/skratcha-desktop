@@ -9,6 +9,9 @@
 #if ! SKR_IS_FEED
  #include <juce_audio_devices/juce_audio_devices.h>
  #include "BinaryData.h"
+ #include "skr_phone_link.h"
+#else
+namespace skrdesk { class PhoneLink {}; }
 #endif
 
 juce::AudioProcessorEditor* createSkrEditor (EngineProcessor&);   /* SkratchaEditor.cpp / FeedEditor.cpp */
@@ -263,6 +266,7 @@ EngineProcessor::EngineProcessor() : juce::AudioProcessor (buses())
 EngineProcessor::~EngineProcessor()
 {
     stopTimer();
+    phone.reset();      /* its threads use the engine */
     delete eng.get();   /* joins the engine's threads (they may still report: hAutomate does not touch eng) */
     eng.release();
 }
@@ -288,6 +292,9 @@ void EngineProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     eng->internalSetBlockSize (maxChunk);
     eng->internalResume();
     zero.assign ((size_t) 4096, 0.0f);
+#if ! SKR_IS_FEED
+    if (! phTried) { phTried = true; phoneCode(); if (phWanted) setPhone (true); }     /* it was on last time */
+#endif
     skr::log ("prepare " + juce::String (sampleRate, 0) + " Hz, Block " + juce::String (samplesPerBlock));
 }
 
@@ -411,6 +418,40 @@ void EngineProcessor::setFromUi (int i, float v)
     else { eng->setNormalised (i, v); engineValueSet (i, v); }
     uiChanges.fetch_add (1);
 }
+/* ---- the phone web app ---- */
+#if ! SKR_IS_FEED
+static juce::File phoneFile() { return skr::baseDir().getChildFile ("handy.txt"); }
+juce::String EngineProcessor::phoneCode()
+{
+    if (phCode.isEmpty())
+    {
+        juce::StringArray l; l.addLines (phoneFile().loadFileAsString());
+        if (l.size() > 0 && l[0].trim().length() == 6 && l[0].trim().containsOnly ("0123456789")) { phCode = l[0].trim(); phWanted = l.size() > 1 && l[1].trim() == "AN"; }
+        else phCode = juce::String (100000 + juce::Random (juce::Time::getHighResolutionTicks() ^ juce::Time::currentTimeMillis()).nextInt (900000));
+    }
+    return phCode;
+}
+bool EngineProcessor::setPhone (bool on)
+{
+    phoneCode();
+    if (on == phoneOn()) return true;
+    if (on)
+    {
+        auto p = std::make_unique<skrdesk::PhoneLink> (*eng);
+        if (! p->start (phCode.toStdString())) { skr::log ("HANDY: kein freier Port (8390-8399)"); return false; }
+        skr::log ("HANDY an: http://" + juce::String (skrdesk::mainAddress()) + ":" + juce::String (p->srv.port()));
+        phone = std::move (p);
+    }
+    else { phone.reset(); skr::log ("HANDY aus"); }
+    phWanted = on;
+    phoneFile().replaceWithText (phCode + "\n" + (on ? "AN" : "AUS") + "\n");
+    return true;
+}
+int EngineProcessor::phonePort() const { return phone != nullptr ? phone->srv.port() : 0; }
+int EngineProcessor::phonesConnected() const { return phone != nullptr ? phone->srv.phones() : 0; }
+double EngineProcessor::phoneDelayMs() const { return phone != nullptr ? phone->srv.delayMs() : 0.0; }
+#endif
+
 /* Platter / Scratch: the engine plays each value at its arrival time (desktopCommand 3/4) */
 void EngineProcessor::engineValueSet (int i, float v)
 {

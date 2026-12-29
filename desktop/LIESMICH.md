@@ -58,6 +58,27 @@ speichern.
   14 DECK B, 15 REVERSE, 16 SLIP.
 - Pitch Bend = Touch Strip (Hand auf der Platte), Mod Wheel ebenso.
 
+## Mit dem Handy scratchen (neu in 1.4)
+
+1. Oben rechts auf **HANDY** tippen. Es ist sofort an. Fragt die Windows-Firewall, den Zugriff für **private Netzwerke** zulassen.
+2. Den **QR-Code** mit der Handy-Kamera scannen. Handy und Computer müssen im selben Netz sein. Findet das Handy nichts, im
+   Fenster eine andere Adresse antippen.
+3. **Finger auf die Platte** = sie steht, bis du loslässt. Drehen = scratchen. Mit dem anderen Daumen **CUT** (halten) oder
+   den Crossfader bedienen. Dazu Samples 1–8, START, CUE (lang halten = Cue setzen), REV, SLIP, 33/45, Deck A/B.
+4. Als App: In Safari **Teilen > Zum Home-Bildschirm**. Der Code bleibt gleich, das Symbol geht also auch morgen noch.
+
+**Am genauesten per Kabel:** iPhone per USB an den Computer, am iPhone den **persönlichen Hotspot** einschalten und im
+HANDY-Fenster die Adresse **USB-KABEL / HOTSPOT** (172.20.10.x) antippen. Unter Windows braucht das den Apple-Treiber (iTunes
+oder „Apple-Geräte“).
+
+**So bleibt es genau:** Jede Fingerposition trägt die Uhrzeit des Handys. SKRATCHA spielt sie auf den Moment genau nach und
+wartet nur so lange, wie dein Netz wirklich schwankt (oben am Handy in ms). CUT und Crossfader laufen im selben Takt wie die
+Hand. Gemessen am PC mit nachgestelltem WLAN: Abweichung unter 0,2 Grad, 20 bis 36 ms vom Finger bis zum Plugin (dazu kommt der
+Puffer deiner Soundkarte). Eine kleine Puffergröße in der DAW (128 oder 256) hilft.
+
+**Sicherheit:** Nur Geräte im Heimnetz kommen durch, und nur mit dem 6-stelligen Code. Ausschalten: im HANDY-Fenster auf
+„HANDY IST AN“ tippen.
+
 ## Denon SC6000M
 
 1. Das SC6000M per USB anschließen und in den Computer-Modus (MIDI) schalten.

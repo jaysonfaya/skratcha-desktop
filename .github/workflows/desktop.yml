@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 env:
-  VERSION: 1.3.0
+  VERSION: 1.4.0
   MPC_REF: 251b696147c802c72e9aab5a65e20a3ef2310573
   SDK_REF: febd2ca5bd9eb16c4a412837196e145566bc981b
 
@@ -45,6 +45,7 @@ jobs:
           cmake -S desktop -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DSKR_TESTS=ON -DSKR_PLUGIN=OFF -DSKR_SANITIZE=ON
           cmake --build build-asan
           ./build-asan/skr_engine_test /tmp/skr_engine
+          SKR_RELAX=100 ./build-asan/skr_phone_test /tmp/skr_phone_asan
           ./build-asan/skr_live_test /tmp/skr_live 48000 512
           ./build-asan/skr_live_test /tmp/skr_live 192000 4096
           g++ -std=c++17 -O2 -fPIC -shared -fvisibility=hidden -w -I sdk/framework -I plugin/src plugin/src/SKRATCHA.cpp -o skratcha_mpc.so -lpthread
@@ -55,6 +56,14 @@ jobs:
           cmake --build build
       - name: Touch scratching (timestamped platter path against a simulated finger, real time)
         run: ./build/skr_touch_test /tmp/skr_touch
+      - name: Phone web app (a pretend phone with bad Wi-Fi, real time; then the page itself in Chrome)
+        env:
+          SKR_RELAX: 4
+          DPR: 1
+        run: |
+          ./build/skr_phone_test /tmp/skr_phone
+          pip install -q playwright
+          python3 desktop/test/phone_page_test.py ./build/skr_phone_demo plugin/Content/Samples shots
       - name: Skin for MPC 2.x (layout must stay identical)
         run: python3 desktop/tools/skin_2x.py plugin/skins/TUI.json /tmp/TUI2x.json
       - name: Host tests (VST3, VST2) and screenshots
@@ -64,6 +73,7 @@ jobs:
           xvfb-run -a ./build/skr_vst2_test "$A/VST/libSKRATCHA.so"
           xvfb-run -a ./build/skr_vst2_test "$A/VST/libSKRATCHA.so" mpc
           xvfb-run -a ./build/skr_vst2_test "$F/VST/libSKRATCHA FEED.so" feed
+          export SKR_PHONE_IP=192.168.178.20
           xvfb-run -a -s "-screen 0 1920x1080x24" ./build/skr_ui_shot_artefacts/Release/skr_ui_shot shots
       - name: Package
         run: |
@@ -88,7 +98,14 @@ jobs:
         run: |
           cmake -S desktop -B build -G "Visual Studio 17 2022" -A x64 -DSKR_VST2=ON -DSKR_TESTS=ON
           cmake --build build --config Release --parallel
+      - name: Phone web app over Windows sockets (real time)
+        run: |
+          $env:SKR_RELAX = "4"
+          & "build/Release/skr_phone_test.exe" "$env:TEMP/skr_phone"
+          if ($LASTEXITCODE -ne 0) { throw "phone test failed" }
       - name: Host test (VST3) and screenshots
+        env:
+          SKR_PHONE_IP: 192.168.178.20
         run: |
           & "build/skr_host_test_artefacts/Release/skr_host_test.exe" "build/Skratcha_artefacts/Release/VST3/SKRATCHA.vst3" "build/SkratchaFeed_artefacts/Release/VST3/SKRATCHA FEED.vst3"
           if ($LASTEXITCODE -ne 0) { throw "host test failed" }

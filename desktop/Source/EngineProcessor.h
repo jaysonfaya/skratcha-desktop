@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "mpc_plugin.h"
+namespace skrdesk { class PhoneLink; }
 
 namespace skr
 {
@@ -113,12 +114,24 @@ public:
     void engineValueSet (int index, float normalised);         /* every value from the host or the screen */
     void touchXY (int axis, float v);                          /* MPC 2: the finger on the platter (XY pad) */
 
+    /* the phone web app (SKRATCHA only): a small server for the home network; on/off and the code are remembered for all
+       projects in Documents/JJ DA PLUG/SKRATCHA/handy.txt, so the phone's home screen icon keeps working */
+    bool phoneOn() const { return phone != nullptr; }
+    bool setPhone (bool on);                                    /* false: no free port */
+    int phonePort() const;
+    int phonesConnected() const;
+    double phoneDelayMs() const;
+    juce::String phoneCode();
+
     std::atomic<float> uiScale { 0.0f };
     std::atomic<int> uiTab { 0 };
 
 private:
     friend class EngineParam;
     std::unique_ptr<mpc::Plugin> eng;
+    std::unique_ptr<skrdesk::PhoneLink> phone;
+    juce::String phCode;
+    bool phWanted = false, phTried = false;
     std::vector<EngineParam*> hostParams;
     std::unique_ptr<std::atomic<uint32_t>[]> dirty;            /* engine -> host, bit per parameter */
     int dirtyWords = 0, nParams = 0;
