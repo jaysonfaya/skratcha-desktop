@@ -1,7 +1,7 @@
 /* SKRATCHA Desktop: VST2 test with its own, independently typed description of the VST 2.4 ABI (not the headers the
  * plug-in was built with), so a wrong number in vst2abi/ shows up here. Loads the .so like a host (MPC 2 does the same with the
  * Windows .dll): magic, flags, IDs, names, category, MIDI, processing, chunk save/load. Usage: skr_vst2_test <plugin.so> [feed|mpc]
- * mpc: as in the MPC software (MPC 2): two more parameters, Touch X / Touch Y (287, 288) = the XY pad over the platter
+ * mpc: as in the MPC software (MPC 2): the parameters Touch X / Touch Y (287, 288) = the XY pad over the platter
  * in the MPC 2 skin; a finger circling on it must scratch the stopped record. */
 #include <dlfcn.h>
 #include <math.h>
@@ -71,7 +71,7 @@ int main (int argc, char** argv)
     CHECK (fx->flags & (1 << 4), "CanReplacing");
     CHECK (fx->flags & (1 << 5), "ProgramChunks");
     CHECK (fx->flags & 1, "HasEditor");
-    CHECK (fx->params == (feed ? 5 : mpc ? 289 : 287), "params %d (as on the MPC%s)", fx->params, mpc ? " + Touch X/Y" : "");
+    CHECK (fx->params == (feed ? 5 : 302), "params %d (as on the MPC)", fx->params);
     CHECK (feed ? fx->programs >= 1 : fx->programs == 10, "programs %d (INIT, 6 lessons, 3 setups)", fx->programs);
     CHECK (fx->process != NULL, "processReplacing");
     fx->dispatch (fx, 0, 0, 0, NULL, 0);                   /* effOpen */

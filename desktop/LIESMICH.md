@@ -151,7 +151,7 @@ in Ableton, SKRATCHA in MPC 2).
 
 ## Grenzen
 - **SKRATCHA FEED** hat auf dem Desktop die ID `JJkF`, weil `JJsF` schon SUPA FILTA Desktop gehört.
-- Noch nicht drin: Sidechain-Eingang als Quelle, MIDI-Ausgang an die DAW.
+- Noch nicht drin: Sidechain-Eingang als Quelle.
 - VST2 nur für den eigenen Gebrauch (MPC 2 lädt unter Windows nur VST2). Nicht verkaufen.
 - Geprüft mit automatischen Tests (VST3 bei 44,1/48/96 kHz und Blöcken bis 8192, VST2, emuliertes SC6000M). Am echten
   SC6000M, in MPC 2 und in einer DAW noch nicht getestet.

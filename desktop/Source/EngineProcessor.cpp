@@ -211,7 +211,11 @@ static bool isDeckMirror (const std::string& id)
     for (auto* m : ids) if (id == m) return true;
     return false;
 }
-bool EngineParam::isAutomatable() const { const auto& p = owner.eng->param (index); return p.automatable && ! isDeckMirror (p.id); }
+bool EngineParam::isAutomatable() const
+{
+    if (owner.mpcHost && (index == owner.touchXIndex || index == owner.touchYIndex)) return true;   /* MPC 2 only plays XY pads it may automate */
+    const auto& p = owner.eng->param (index); return p.automatable && ! isDeckMirror (p.id);
+}
 /* the MPC's "fixed" parameters (displays, LEDs, texts, screen helpers) are read-only for the host (AU: MeterReadOnly);
    the screen still sets them directly, and the project state (MPC chunk) holds them */
 juce::AudioProcessorParameter::Category EngineParam::getCategory() const
