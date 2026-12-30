@@ -224,7 +224,7 @@ static bool isDeckMirror (const std::string& id)
 }
 bool EngineParam::isAutomatable() const
 {
-    if (owner.mpcHost && (index == owner.touchXIndex || index == owner.touchYIndex)) return true;   /* MPC 2 only plays XY pads it may automate */
+    if (owner.mpcHost && (index == owner.touchXIndex || index == owner.touchYIndex || owner.isFinger (index))) return true;   /* MPC 2 only plays XY pads it may automate */
     const auto& p = owner.eng->param (index); return p.automatable && ! isDeckMirror (p.id);
 }
 /* the MPC's "fixed" parameters (displays, LEDs, texts, screen helpers) are read-only for the host (AU: MeterReadOnly);

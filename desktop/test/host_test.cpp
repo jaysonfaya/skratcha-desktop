@@ -1,5 +1,5 @@
 /* SKRATCHA Desktop: host test. Loads the built VST3s like a DAW (JUCE's VST3 host) and checks:
- *   SKRATCHA: description, 302 parameters with the MPC names, display parameters not automatable; at 44.1k/64,
+ *   SKRATCHA: description, 455 parameters with the MPC names, display parameters not automatable; at 44.1k/64,
  *   48k/512, 96k/333 and 48k/8192 (larger than the engine's 4096: the shell splits) a pad note sounds at its own
  *   sample and the output stays clean; host automation reaches the engine; the state (MPC chunk) survives a round trip;
  *   the editor opens and closes twice.
@@ -48,7 +48,7 @@ int main (int argc, char** argv)
         CHECK (d.name == "SKRATCHA" && d.manufacturerName == "JJ DA PLUG" && d.isInstrument, "%s von %s, Instrument %d", d.name.toRawUTF8(), d.manufacturerName.toRawUTF8(), (int) d.isInstrument);
         int own = 0;   /* JUCE adds MIDI CC helper parameters to VST3 instruments (so CC 1 / mod wheel arrives) */
         for (auto* x : p->getParameters()) if (! x->getName (64).startsWith ("MIDI CC") && x->getName (64) != "Bypass" && x->getName (64) != "Program") ++own;
-        CHECK (own == 302, "%d eigene Parameter (wie auf der MPC), %d mit den MIDI-CC-Helfern", own, p->getParameters().size());
+        CHECK (own == 455, "%d eigene Parameter (wie auf der MPC), %d mit den MIDI-CC-Helfern", own, p->getParameters().size());
         auto* lang = param (*p, "Language"); auto* pitch = param (*p, "A Pitch"); auto* xf = param (*p, "Crossfader");
         CHECK (lang && ! lang->isAutomatable() && pitch && pitch->isAutomatable(), "Anzeige-Parameter nicht automatisierbar, Klang-Parameter schon");
         p->enableAllBuses();

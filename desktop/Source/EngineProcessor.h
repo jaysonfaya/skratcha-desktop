@@ -133,6 +133,7 @@ private:
     juce::MidiBuffer midiOut;
     std::atomic<bool> inSetState { false };
     bool mpcHost = false;
+    bool isFinger (int i) const { const auto& n = eng->param (i).name; return n == "Browser X" || n == "Browser Y" || n == "Edit X" || n == "Edit Y"; }   /* finger fields */
     int jogIndex = -1, scratchIndex = -1, touchXIndex = -1, touchYIndex = -1;
     /* touch measurement (message thread / host thread): gaps between the values of one gesture */
     juce::SpinLock touchLock;

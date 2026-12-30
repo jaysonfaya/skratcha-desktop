@@ -19,6 +19,8 @@ TuiView::TuiView (EngineProcessor& p) : proc (p)
     }
     langParam = proc.paramIndex ("Language");
     jogParam = proc.paramIndex ("Platter");
+    carryParam = proc.paramIndex ("Load Pad 1");
+    scrollXParam = proc.paramIndex ("Browser X");
     load();
     startTimerHz (60);
 }
@@ -89,7 +91,14 @@ void TuiView::load()
         out.r = r;
         if (type == "Image") { out.kind = Kind::Image; out.image = data["image"].toString(); return out.image.isNotEmpty(); }
         if (type == "XYPad")
-        {   /* the finger field over the record: the mouse turns the platter (exact angle, held until let go) */
+        {
+            const int px = hp (data["xPositionHandle"].toString()), py = hp (data["yPositionHandle"].toString());
+            if (px >= 0 && py >= 0 && proc.engine().param (px).name != "Touch X")
+            {   /* a finger field of the browser: the position itself goes to the engine */
+                out.kind = Kind::Knob; out.frames = 1; out.drag = Drag::XY; out.param = px; out.param2 = py;
+                return true;
+            }
+            /* the finger field over the record: the mouse turns the platter (exact angle, held until let go) */
             out.kind = Kind::Knob; out.image = {}; out.frames = 1; out.drag = Drag::Rotary; out.param = proc.paramIndex ("Platter");
             return true;
         }
@@ -318,6 +327,27 @@ void TuiView::paint (juce::Graphics& g)
     }
 }
 
+/* where the mouse is on a finger field (0 / 0 means "nobody there", so a touch never sends that) */
+void TuiView::sendXY (const Prim& p, juce::Point<float> pos)
+{
+    const float x = (pos.x - p.r.getX()) / p.r.getWidth(), y = 1.0f - (pos.y - p.r.getY()) / p.r.getHeight();
+    proc.setFromUi (p.param, juce::jlimit (0.001f, 1.0f, x));
+    proc.setFromUi (p.param2, juce::jlimit (0.001f, 1.0f, y));
+}
+
+/* the name of the row / the pad under the mouse: it travels with the mouse while it is carried */
+juce::String TuiView::textUnder (juce::Point<float> pos) const
+{
+    for (auto& n : tabs[(size_t) current].nodes)
+    {
+        const bool row = n.key == "skBrT", pad = n.key == "skBpN";
+        if ((! row && ! pad) || ! visible (n)) continue;
+        const auto r = row ? n.r.withTop (n.r.getY() - 5).withBottom (n.r.getY() + 53).withLeft (0).withRight (650) : n.r.withTop (n.r.getY() - 66).withBottom (n.r.getY() + 54);
+        if (r.contains (pos)) for (auto& p : n.prims) if (p.kind == Kind::Label) return proc.text (p.param);
+    }
+    return {};
+}
+
 /* ---- the mouse ----------------------------------------------------------------------------------------------- */
 int TuiView::hit (juce::Point<float> pos, int& primOut) const
 {
@@ -364,6 +394,13 @@ void TuiView::mouseDown (const juce::MouseEvent& e)
         repaint (n.r.toNearestInt().expanded (2));
         return;
     }
+    if (p.drag == Drag::XY)
+    {
+        carryText = textUnder (pos);
+        proc.engine().desktopCommand (9, 1.0);      /* the button is down */
+        sendXY (p, pos);
+        return;
+    }
     dragStartValue = value (p.param);
     proc.gestureBegin (p.param);
     if (p.drag == Drag::Rotary)
@@ -382,6 +419,16 @@ void TuiView::mouseDrag (const juce::MouseEvent& e)
     auto& p = n.prims[(size_t) dragPrim];
     const auto pos = e.position;
     if (pos.getDistanceFrom (dragStart) > 2.0f) dragMoved = true;
+    if (p.drag == Drag::XY)
+    {
+        sendXY (p, pos);
+        const int st = carryParam >= 0 ? juce::roundToInt (value (carryParam) * 4.0f) : 0;
+        const juce::String was = bubble;
+        bubble = p.param == scrollXParam && dragMoved && (st == 2 || st == 4) ? carryText : juce::String();
+        bubbleAt = pos;
+        if (bubble.isNotEmpty() || was.isNotEmpty()) repaint();
+        return;
+    }
     const auto& prm = proc.engine().param (p.param);
     if (p.drag == Drag::Rotary)
     {
@@ -419,7 +466,8 @@ void TuiView::mouseUp (const juce::MouseEvent&)
     if (dragNode >= 0)
     {
         auto& p = tabs[(size_t) current].nodes[(size_t) dragNode].prims[(size_t) dragPrim];
-        proc.gestureEnd (p.param);
+        if (p.drag == Drag::XY) proc.engine().desktopCommand (9, 0.0);
+        else proc.gestureEnd (p.param);
     }
     if (holdingRecord) { proc.engine().desktopCommand (1, 0.0); holdingRecord = false; setMouseCursor (juce::MouseCursor::NormalCursor); }
     dragNode = -1;
@@ -434,7 +482,7 @@ void TuiView::mouseDoubleClick (const juce::MouseEvent& e)
     auto& n = tabs[(size_t) current].nodes[(size_t) ni];
     if (n.tapParam >= 0) { proc.setFromUi (n.tapParam, value (n.tapParam) >= 0.5f ? 0.0f : 1.0f); return; }   /* list: open / load */
     auto& p = n.prims[(size_t) pk];
-    if (p.kind == Kind::Knob && p.drag != Drag::Rotary && p.frames > 2)
+    if (p.kind == Kind::Knob && p.drag != Drag::Rotary && p.drag != Drag::XY && p.frames > 2)
     {
         const auto& prm = proc.engine().param (p.param);
         proc.gestureBegin (p.param); proc.setFromUi (p.param, prm.toNormalised (prm.def)); proc.gestureEnd (p.param);
@@ -449,14 +497,14 @@ void TuiView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelD
     auto& p = tabs[(size_t) current].nodes[(size_t) ni].prims[(size_t) pk];
     if (p.kind != Kind::Knob) return;
     const float dy = (w.isReversed ? -w.deltaY : w.deltaY);
-    const bool files = p.param == proc.paramIndex ("File Scroll"), folders = p.param == proc.paramIndex ("Folder Scroll");
-    if (files || folders)
+    if (p.param == scrollXParam || p.param == proc.paramIndex ("Browser Pos"))
     {   /* lists: one notch = 3 rows, a touch pad scrolls smoothly */
         wheelRows -= dy * 12.0f;
         const int rows = (int) wheelRows;
-        if (rows != 0) { wheelRows -= (float) rows; proc.engine().desktopCommand (files ? 8 : 7, (double) rows); }
+        if (rows != 0) { wheelRows -= (float) rows; proc.engine().desktopCommand (8, (double) rows); }
         return;
     }
+    if (p.drag == Drag::XY) return;
     if (p.drag == Drag::Rotary)
     {   /* nudge: a short push on the record */
         float v = value (p.param) + dy * 0.02f;
@@ -480,7 +528,7 @@ void TuiView::mouseMove (const juce::MouseEvent& e)
     if (ni >= 0)
     {
         auto& p = tabs[(size_t) current].nodes[(size_t) ni].prims[(size_t) pk];
-        c = p.drag == Drag::Rotary ? juce::MouseCursor::PointingHandCursor
+        c = p.drag == Drag::Rotary || p.drag == Drag::XY ? juce::MouseCursor::PointingHandCursor
           : p.kind == Kind::Button ? juce::MouseCursor::PointingHandCursor
           : p.drag == Drag::Horizontal ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor;
     }

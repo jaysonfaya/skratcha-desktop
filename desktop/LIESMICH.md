@@ -1,7 +1,7 @@
-# SKRATCHA Desktop 1.5.1 – JJ DA PLUG
+# SKRATCHA Desktop 1.6.0 – JJ DA PLUG
 
 Zwei Scratch-Plattenspieler mit Battle-Crossfader, Browser, Scratch-Lehrer und Denon-SC6000M-Anbindung. Es ist dieselbe
-Engine wie SKRATCHA 2.9.2 auf der MPC Live, hier als VST3, VST2 (für MPC 2), AU und Standalone. Dazu kommt
+Engine wie SKRATCHA 3.2.0 auf der MPC Live, hier als VST3, VST2 (für MPC 2), AU und Standalone. Dazu kommt
 **SKRATCHA FEED**: ein Effekt für jede Spur, damit SKRATCHA sie aufnehmen oder live scratchen kann.
 
 ## Installation
@@ -47,7 +47,11 @@ INFO. Die Sprache stellst du unter SETUP um (DEUTSCH/ENGLISH).
 3. **Mausrad auf der Platte:** kurzer Schubs (Nudge).
 4. **Knöpfe und Fader:** hoch/runter ziehen. Mit Shift geht es fein, ein Doppelklick setzt den Standardwert, und auch das
    Mausrad funktioniert.
-5. **Browser:** Mausrad oder Ziehen blättert, Doppelklick öffnet einen Ordner oder lädt die Datei.
+5. **Browser (neu in 1.6):** Klick auf einen Sound = hören. Mit gedrückter Maustaste auf ein Pad ziehen = laden. Mausrad blättert.
+   Songs mit vielen Schnipseln stehen nur einmal da, der Pfeil klappt sie auf. **PAD BEARBEITEN:** START und ENDE in der
+   Wellenform des ganzen Songs schieben.
+6. **START / STOP der DAW** startet und stoppt die Platte (abschaltbar: SETUP > MPC START/STOP). Ein Sample-Pad startet sie nicht mehr.
+7. **TRACK MUTE in MPC 2:** wirkt auf Spuren, die mit SKRATCHA aufgenommen (REC) und danach einmal abgespielt wurden.
 
 **Fenster:** Oben rechts `100 %` öffnet die Größen von 75 bis 200 %. Du kannst auch an der Ecke ziehen. `PRESETS` enthält
 die Werks-Presets (INIT, die Lektionen, BATTLE TIGHT, 45 HYPE, DUSTY BELT) und deine eigenen; dort kannst du auch

@@ -102,8 +102,8 @@ def layout(pd):
 XY_X, XY_Y, PUCK = "Parameter 287", "Parameter 288", "sk_touch_puck.png"
 
 
-def platter_to_xy(node):
-    """every rotary platter knob -> XY pad (returns how many)"""
+def platter_to_xy(node, keep=()):
+    """every rotary platter knob -> XY pad (returns how many); the finger fields of the browser keep their own parameters"""
     n = 0
     if isinstance(node, dict):
         cd = node.get("componentData")
@@ -112,10 +112,12 @@ def platter_to_xy(node):
             cd["data"] = {"version": 1, "xPositionHandle": XY_X, "yPositionHandle": XY_Y, "image": PUCK}
             n += 1
         for v in node.values():
-            n += platter_to_xy(v)
+            n += platter_to_xy(v, keep)
     elif isinstance(node, list):
         for v in node:
-            n += platter_to_xy(v)
+            if isinstance(v, dict) and v.get("key") in keep:
+                continue
+            n += platter_to_xy(v, keep)
     return n
 
 
@@ -161,7 +163,7 @@ def main():
         if a[k] != b[k]:
             raise SystemExit("layout changed on tab " + k)
     if "--no-xy" not in sys.argv:
-        n = platter_to_xy(out)
+        n = platter_to_xy(out, ("skBrField", "skEdField"))
         if n == 0:
             raise SystemExit("no rotary platter found")
         import os

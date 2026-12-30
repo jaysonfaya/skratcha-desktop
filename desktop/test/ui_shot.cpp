@@ -58,6 +58,36 @@ int main (int argc, char** argv)
             }
         }
         proc->setFromUi (layout, 0.0f);
+        /* the browser with a real mouse: open a folder, carry a sound onto pad 6, cut it in the editor */
+        {
+            proc->setFromUi (lang, 0.0f); v.setTab (1); proc->setFromUi (play, 0.0f);
+            auto wait = [&] (int ms) { for (int k = 0; k < ms / 20; ++k) { run (2); juce::MessageManager::getInstance()->runDispatchLoopUntil (15); } };
+            auto shot = [&] (const char* nm) { auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f); juce::PNGImageFormat png; juce::FileOutputStream os (out.getChildFile (nm)); os.setPosition (0); os.truncate(); png.writeImageToStream (img, os); };
+            juce::Point<float> from;
+            auto mouse = [&] (int what, float x, float y) {
+                if (what == 0) from = { x, y };
+                const auto now = juce::Time::getCurrentTime();
+                juce::MouseEvent e2 (juce::Desktop::getInstance().getMainMouseSource(), { x, y }, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, &v, &v, now, from, now, 1, what == 1);
+                if (what == 0) v.mouseDown (e2); else if (what == 1) v.mouseDrag (e2); else v.mouseUp (e2); };
+            wait (400); shot ("browser_1_laufwerke.png");
+            mouse (0, 200, 160); wait (60); mouse (2, 200, 160); wait (900); shot ("browser_2_ordner.png");
+            const int nm6 = proc->paramIndex ("A Slot 6 Name"), row3 = proc->paramIndex ("List 3");
+            const juce::String what = proc->text (row3);
+            mouse (0, 200, 66 + 2 * 62 + 30); wait (40);
+            for (int k = 1; k <= 10; ++k) { mouse (1, 200 + k * 71.0f, 220 - k * 4.0f); wait (20); }
+            wait (60); shot ("browser_3_ziehen.png"); mouse (2, 910, 180); wait (1500); shot ("browser_4_geladen.png");
+            printf ("Ziehen: '%s' -> Pad 6 '%s'\n", what.toRawUTF8(), proc->text (nm6).toRawUTF8());
+            if (what.isEmpty() || ! what.startsWith (proc->text (nm6).substring (0, 6))) { printf ("FAIL: Ziehen auf ein Pad\n"); fails++; }
+            if (e.getBool (play)) { printf ("FAIL: Laden startet die Platte\n"); fails++; }
+            proc->setFromUi (proc->paramIndex ("Edit"), 1.0f); wait (1500);
+            const juce::String len0 = proc->text (proc->paramIndex ("Edit Length"));
+            mouse (0, 46, 200); wait (40); for (int k = 1; k <= 10; ++k) { mouse (1, 46 + k * 30.0f, 200); wait (20); } mouse (2, 346, 200); wait (900);
+            shot ("browser_5_editor.png");
+            const juce::String len1 = proc->text (proc->paramIndex ("Edit Length"));
+            printf ("Editor: %s -> %s\n", len0.toRawUTF8(), len1.toRawUTF8());
+            if (len0 == len1) { printf ("FAIL: Editor\n"); fails++; }
+            proc->setFromUi (proc->paramIndex ("Edit"), 0.0f); wait (200);
+        }
         /* HANDY: one tap = the server is on, the QR code shows */
         for (int lg = 0; lg < 2; ++lg)
         {

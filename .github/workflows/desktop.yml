@@ -19,8 +19,8 @@ permissions:
   contents: write
 
 env:
-  VERSION: 1.5.1
-  MPC_REF: a35fef163aa4798c9b0ff36f6bf3c8539387bd9d
+  VERSION: 1.6.0
+  MPC_REF: 7e3c896bc382626f76c8b3d8fd0d69886fe730ea
   SDK_REF: febd2ca5bd9eb16c4a412837196e145566bc981b
 
 jobs:

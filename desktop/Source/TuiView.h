@@ -41,12 +41,12 @@ public:
 private:
     struct Cond { int param, idx, n; };
     enum class Kind { Image, Knob, Button, Label };
-    enum class Drag { None, Vertical, Horizontal, Rotary };
+    enum class Drag { None, Vertical, Horizontal, Rotary, XY };
     struct Prim
     {
         Kind kind = Kind::Image;
         juce::Rectangle<float> r;
-        int param = -1;
+        int param = -1, param2 = -1;                /* XY: param2 = the vertical one */
         juce::String image, onImage, offImage;
         int frames = 1;
         Drag drag = Drag::None;
@@ -95,6 +95,8 @@ private:
     juce::Point<float> dragStart;
     bool dragMoved = false, holdingRecord = false;
     float wheelRows = 0.0f;                         /* mouse wheel on a list: what is left of a row */
+    int carryParam = -1, scrollXParam = -1;         /* browser: a pad shows that something is being carried */
+    juce::String carryText;
     juce::String bubble;
     juce::Point<float> bubbleAt;
 
@@ -105,6 +107,8 @@ private:
     void drawPrim (juce::Graphics& g, const Node& n, const Prim& p);
     void drawLabel (juce::Graphics& g, const Node& n, const Prim& p);
     int hit (juce::Point<float> pos, int& primOut) const;
+    void sendXY (const Prim& p, juce::Point<float> pos);
+    juce::String textUnder (juce::Point<float> pos) const;
     float angleAt (const Prim& p, juce::Point<float> pos) const;
     juce::Font font (float h) const;
     void timerCallback() override;
