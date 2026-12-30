@@ -59,6 +59,7 @@ jobs:
       - name: Scratches as MIDI (record, play back, edit), vocal search
         run: |
           g++ -O2 -std=c++17 -w -DSKR_DESKTOP=1 '-DTOUCH_SRC=SKRATCHA::kSrcPhone' -I desktop/engine -I plugin/src -o take_test tools/take_test.cpp desktop/engine/skr_desktop.cpp -ldl -lpthread
+          sudo mkdir -p /media/skrtest && sudo chown $(id -u) /media/skrtest && python3 tools/make_test_drive.py /media/skrtest
           mkdir -p /tmp/tt && cp -r plugin/Content plugin/plugin.json /tmp/tt/ && MPC_PLUGIN_FOLDER=/tmp/tt ./take_test
       - name: Phone web app (a pretend phone with bad Wi-Fi, real time; then the page itself in Chrome)
         env:

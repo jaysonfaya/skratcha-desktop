@@ -59,7 +59,7 @@ int main (int argc, char** argv)
         /* settle (the first loads happen in prepare) */
         for (int k = 0; k * c.bs < (int) (0.5 * c.sr); ++k) { b.clear(); m.clear(); p->processBlock (b, m); }
         const int off = juce::jmin (c.bs - 1, 37);
-        b.clear(); m.clear(); m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 110), off);
+        b.clear(); m.clear(); m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 110), off); m.addEvent (juce::MidiMessage::noteOn (1, 47, (juce::uint8) 110), off);   /* 3.2: sample 1, then START (pad 12) */
         p->processBlock (b, m);
         int first = -1;
         for (int i = 0; i < c.bs && first < 0; ++i) if (std::fabs (b.getSample (0, i)) > 1e-7f) first = i;
@@ -70,7 +70,7 @@ int main (int argc, char** argv)
             for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < c.bs; ++i) { const float v = b.getSample (ch, i); if (! std::isfinite (v) || std::fabs (v) > 1.0f) clean = false; e += v * v; }
         }
         CHECK (first < 0 || first >= off, "Pad-Note bei Sample %d, erster Ton bei %d", off, first);
-        CHECK (e > 10.0 && clean, "Pad C1 spielt Slot 1 (Energie %.0f), Ausgang sauber", e);
+        CHECK (e > 10.0 && clean, "Pad C1 + START spielt Slot 1 (Energie %.0f), Ausgang sauber", e);
         /* host automation reaches the engine: the crossfader to B mutes deck A */
         xf->setValueNotifyingHost (1.0f);
         double e2 = 0;

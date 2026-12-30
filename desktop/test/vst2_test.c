@@ -109,8 +109,9 @@ int main (int argc, char** argv)
     double energy = 0;
     MidiEv ev; memset (&ev, 0, sizeof ev);
     ev.type = 1; ev.size = sizeof ev; ev.delta = 10; ev.data[0] = (char) 0x90; ev.data[1] = 36; ev.data[2] = 100;
+    MidiEv ev2 = ev; ev2.data[1] = 47;                      /* START (pad 12): since 3.2 a sample pad does not start the record */
     Events evs; memset (&evs, 0, sizeof evs);
-    evs.n = 1; evs.ev[0] = &ev;
+    evs.n = 2; evs.ev[0] = &ev; evs.ev[1] = &ev2;
     if (! feed) CHECK (fx->dispatch (fx, 25, 0, 0, &evs, 0) == 1, "effProcessEvents");
     int ok = 1;
     for (int k = 0; k < 40; k++)
