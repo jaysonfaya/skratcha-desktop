@@ -43,6 +43,8 @@ private:
     EngineProcessor& proc;
     int scratches = 0, points = 0;
     double seconds = 0.0;
+    juce::String portName;
+    int sent = 0, back = 0;
     bool port = false, any = false, dragging = false, over = false;
     juce::String note;
     std::vector<std::array<float, 3>> curve;                    /* time, way (turns), 1 = hand on / 0 = off */

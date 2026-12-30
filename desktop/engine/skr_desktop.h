@@ -56,6 +56,7 @@ struct TakePort
     virtual bool open(const char* name) = 0;
     virtual void close() = 0;
     virtual bool send(const uint8_t* b) = 0;
+    virtual const char* name() const { return ""; }
 };
 using TakePortFactory = TakePort* (*)();
 void setTakePortFactory(TakePortFactory f);

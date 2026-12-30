@@ -105,7 +105,7 @@ public:
     juce::String phoneCode();
 
     /* the last scratches as a MIDI file (SKRATCHA only) */
-    struct TakeInfo { int scratches = 0; double seconds = 0.0; bool port = false; std::vector<uint8_t> mid; };
+    struct TakeInfo { int scratches = 0; double seconds = 0.0; bool port = false; juce::String portName; int sent = 0, back = 0; std::vector<uint8_t> mid; };
     TakeInfo take();
     juce::File writeTake();                                     /* Documents/JJ DA PLUG/SKRATCHA/SKRATCHA MIDI/...mid */
 

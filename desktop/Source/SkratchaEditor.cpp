@@ -319,7 +319,7 @@ void MidiPanel::timerCallback() { refresh(); repaint(); }
 void MidiPanel::refresh()
 {
     const auto t = proc.take();
-    scratches = t.scratches; seconds = t.seconds; port = t.port; any = ! t.mid.empty();
+    scratches = t.scratches; seconds = t.seconds; port = t.port; portName = t.portName; sent = t.sent; back = t.back; any = ! t.mid.empty();
     if (t.mid.size() == lastSize) return;
     lastSize = t.mid.size();
     curve.clear(); cuts.clear();
@@ -390,14 +390,30 @@ void MidiPanel::paint (juce::Graphics& g)
     }
     key (kOnOff, on ? (en ? "MIDI RECORDING IS ON" : "MIDI-AUFNAHME IST AN") : (en ? "MIDI RECORDING IS OFF" : "MIDI-AUFNAHME IST AUS"), on);
     key (kSave, en ? "SAVE + SHOW FILE" : "SPEICHERN + ZEIGEN", false);
-    f (18, false); g.setColour (soft);
-    g.drawFittedText (note.isNotEmpty() ? note
-        : proc.hostIsMpc() ? (port ? (en ? "Port SKRATCHA is connected: set the track's MIDI input to it, press REC and scratch." : "Port SKRATCHA ist verbunden: MIDI-Eingang der Spur darauf stellen, REC, scratchen.")
-                                   : (en ? "To record live in the MPC software: create a port called SKRATCHA in loopMIDI and restart the MPC software. Dragging works without it."
-                                         : u8 ("Live aufnehmen in der MPC-Software: in loopMIDI einen Port SKRATCHA anlegen und die MPC-Software neu starten. Ziehen geht auch ohne.")))
-        : (en ? "To record live: use SKRATCHA's MIDI output as the input of a MIDI track (in most DAWs: \"MIDI from SKRATCHA\")."
-              : u8 ("Live aufnehmen: den MIDI-Ausgang von SKRATCHA als Eingang einer MIDI-Spur w\xc3\xa4hlen (in den meisten DAWs \"MIDI von SKRATCHA\").")),
-        40, 478, 700, 120, juce::Justification::topLeft, 4, 1.0f);
+    /* the chain, link by link: what is there is green, what is missing next is amber */
+    if (note.isNotEmpty() || ! proc.hostIsMpc())
+    {
+        f (18, false); g.setColour (soft);
+        g.drawFittedText (note.isNotEmpty() ? note
+            : en ? "To record live: use SKRATCHA's MIDI output as the input of a MIDI track (in most DAWs: \"MIDI from SKRATCHA\"), channel 16 or all."
+                 : u8 ("Live aufnehmen: den MIDI-Ausgang von SKRATCHA als Eingang einer MIDI-Spur w\xc3\xa4hlen (in den meisten DAWs \"MIDI von SKRATCHA\"), Kanal 16 oder alle."),
+            40, 478, 700, 120, juce::Justification::topLeft, 4, 1.0f);
+    }
+    else
+    {
+        const juce::Colour green (0xff5fd36a);
+        const juce::String pn = port ? portName : juce::String ("SKRATCHA");
+        struct { bool ok; juce::String t; } st[] = {
+            { port, port ? (en ? "1. Port found: " : "1. Port gefunden: ") + pn : (en ? "1. No port. In loopMIDI: type SKRATCHA, press +, restart the MPC software" : "1. Kein Port. In loopMIDI: SKRATCHA eintippen, +, MPC-Software neu starten") },
+            { sent > 0, sent > 0 ? (en ? "2. Sent: " : "2. Gesendet: ") + juce::String (sent) : juce::String (en ? "2. Scratch" : "2. Scratchen") },
+            { back > 0, back > 0 ? (en ? "3. The track hears it: " : "3. Die Spur hoert es: ") + juce::String (back) : (en ? "3. Track: MIDI input " + pn + ", channel 16, monitor on. Then REC" : "3. Spur: MIDI-Eingang " + pn + ", Kanal 16, Monitor an. Dann REC") } };
+        bool next = true; float y = 478.0f;
+        for (auto& l : st)
+        {
+            g.setColour (l.ok ? green : next ? kAmber : juce::Colour (0xff8a8c92)); if (! l.ok) next = false;
+            f (18, true); g.drawFittedText (l.t, 40, (int) y, 710, 34, juce::Justification::centredLeft, 1, 0.8f); y += 38.0f;
+        }
+    }
     /* what is what */
     g.setColour (white); f (22);
     g.drawText (en ? "EDITING: WHAT IS WHAT" : "BEARBEITEN: WAS IST WAS", 790, 84, 450, 36, juce::Justification::centredLeft);

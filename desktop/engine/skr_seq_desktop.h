@@ -97,6 +97,8 @@ struct Out                                   // the recording output (skr_seq.h:
     bool open(const char* name) { if (!p) p.reset(skrdesk::createTakePort()); return p && p->open(name); }
     void close() { if (p) p->close(); }
     bool send(const uint8_t* b) { return p && p->send(b); }
+    int listeners() { return -1; }                        // not known here
+    const char* name() const { return p ? p->name() : ""; }
 };
 
 } // namespace skrseq

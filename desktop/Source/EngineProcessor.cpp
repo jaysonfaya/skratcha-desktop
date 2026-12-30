@@ -128,14 +128,25 @@ struct JuceTakePort final : skrdesk::TakePort
     bool open (const char* name) override
     {
         close();
-        for (auto& d : juce::MidiOutput::getAvailableDevices())
-            if (d.name.containsIgnoreCase (name) && (out = juce::MidiOutput::openDevice (d.identifier)) != nullptr) { skr::log ("MIDI-AUFNAHME: Port " + d.name); return true; }
-       #if ! JUCE_WINDOWS
-        out = juce::MidiOutput::createNewDevice (name);
+        const auto ports = juce::MidiOutput::getAvailableDevices();
+        auto take = [&] (const juce::String& want)
+        {
+            for (auto& d : ports)
+                if (d.name.containsIgnoreCase (want) && (out = juce::MidiOutput::openDevice (d.identifier)) != nullptr) { called = d.name.toStdString(); skr::log ("MIDI-AUFNAHME: Port " + d.name); return true; }
+            return false;
+        };
+        if (take (name)) return true;
+       #if JUCE_WINDOWS
+        /* no port of its own yet: STRUMMA's works as well (same channel 16, the MPC software knows it already) */
+        if (take ("STRUMMA")) return true;
+       #else
+        if ((out = juce::MidiOutput::createNewDevice (name)) != nullptr) called = name;
        #endif
         return out != nullptr;
     }
     void close() override { out.reset(); }
+    const char* name() const override { return called.c_str(); }
+    std::string called;
     bool send (const uint8_t* b) override
     {
         if (out == nullptr) return false;
@@ -460,7 +471,9 @@ void EngineProcessor::setFromUi (int i, float v)
 EngineProcessor::TakeInfo EngineProcessor::take()
 {
     TakeInfo t;
-    eng->desktopTake (t.mid, t.scratches, t.seconds, t.port);
+    std::string pn;
+    eng->desktopTake (t.mid, t.scratches, t.seconds, t.port, pn, t.sent, t.back);
+    t.portName = juce::String::fromUTF8 (pn.c_str());
     return t;
 }
 juce::File EngineProcessor::writeTake()

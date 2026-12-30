@@ -368,7 +368,7 @@ public:
     // DESKTOP ONLY: live values for the desktop screen (e.g. the exact record angle at 60 fps) and commands from it
     // (e.g. the mouse holding the record). Called from the message thread; keep them lock-free.
     virtual bool desktopMidiOut(uint8_t* b, int& offset) { (void)b; (void)offset; return false; }      // audio thread, after the block
-    virtual void desktopTake(std::vector<uint8_t>& midiFile, int& scratches, double& seconds, bool& port) { midiFile.clear(); scratches = 0; seconds = 0.0; port = false; }
+    virtual void desktopTake(std::vector<uint8_t>& midiFile, int& scratches, double& seconds, bool& port, std::string& portName, int& sent, int& back) { midiFile.clear(); portName.clear(); sent = back = 0; scratches = 0; seconds = 0.0; port = false; }
     virtual double desktopValue(int what) { (void)what; return 0.0; }
     virtual void desktopCommand(int what, double value) { (void)what; (void)value; }
     // a touch with its own arrival time (skrdesk::steadyNs clock): kind 3 = Platter degrees, 4 = Scratch percent,

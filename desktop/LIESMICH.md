@@ -1,4 +1,4 @@
-# SKRATCHA Desktop 1.5.0 – JJ DA PLUG
+# SKRATCHA Desktop 1.5.1 – JJ DA PLUG
 
 Zwei Scratch-Plattenspieler mit Battle-Crossfader, Browser, Scratch-Lehrer und Denon-SC6000M-Anbindung. Es ist dieselbe
 Engine wie SKRATCHA 2.9.2 auf der MPC Live, hier als VST3, VST2 (für MPC 2), AU und Standalone. Dazu kommt
@@ -87,9 +87,13 @@ auf Handy und Plugin.
 Oben auf **MIDI** tippen. Der letzte Take ist als Kurve zu sehen. **Das Feld mit der Maus in eine Spur der DAW ziehen**,
 fertig. Der Take beginnt auf seinem Takt, wenn die DAW beim Scratchen lief. Die Spur muss SKRATCHA als Instrument haben.
 
-Live aufnehmen: Der MIDI-Ausgang von SKRATCHA ist der Eingang der MIDI-Spur. MPC-Software 2.15 gibt den MIDI-Ausgang von
-Plugins nicht weiter. Dafür in loopMIDI einen Port **SKRATCHA** anlegen und die MPC-Software neu starten. Nur einen der
-beiden Wege benutzen.
+Live aufnehmen in der MPC-Software 2.15, genau wie bei STRUMMA (Kanal 16):
+1. In loopMIDI einen Port **SKRATCHA** anlegen und die MPC-Software neu starten. Gibt es ihn nicht, nimmt SKRATCHA den Port STRUMMA mit.
+2. Preferences > MIDI / Sync: beim Eingang SKRATCHA **Track** einschalten. Den Ausgang aus lassen.
+3. Auf der SKRATCHA-Spur: MIDI-Eingang **SKRATCHA**, Kanal **16**, Monitor an. Timing Correct aus. REC.
+Das MIDI-Fenster zeigt mit 1, 2, 3, welcher Schritt noch fehlt.
+
+In anderen DAWs ist der MIDI-Ausgang von SKRATCHA der Eingang der MIDI-Spur (Kanal 16 oder alle). Nur einen der beiden Wege benutzen.
 
 | MIDI | Bedeutung |
 |---|---|

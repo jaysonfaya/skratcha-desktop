@@ -19,8 +19,8 @@ permissions:
   contents: write
 
 env:
-  VERSION: 1.5.0
-  MPC_REF: 5def2f5c677eae8c5490078930b8f0f2e69cafc8
+  VERSION: 1.5.1
+  MPC_REF: a35fef163aa4798c9b0ff36f6bf3c8539387bd9d
   SDK_REF: febd2ca5bd9eb16c4a412837196e145566bc981b
 
 jobs:
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: MPC reference (jaysonfaya/skratcha 3.1.0) and the official MPC Plugin SDK
+      - name: MPC reference (jaysonfaya/skratcha 3.1.1) and the official MPC Plugin SDK
         run: |
           git clone -q https://github.com/jaysonfaya/skratcha ref && git -C ref checkout -q $MPC_REF
           git clone -q https://github.com/inmusic-software/mpc-plugin-builder-sdk sdk && git -C sdk checkout -q $SDK_REF
