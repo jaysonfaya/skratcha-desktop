@@ -238,9 +238,11 @@ int main(int argc, char** argv)
         h.set("A Slot", 7.0f); h.set("Slot", 7.0f);
         h.render(0.1); h.set("A Start/Stop", 0.0f); h.render(2.0);   // (FIRE = PLAY: choosing a slot starts it)
         CHECK(h.rms(1.6, 0.4) < 1e-3, "gestoppt = still (rms %.5f, Start/Stop %d)", h.rms(1.6, 0.4), (int)h.p->getBool(h.find("A Start/Stop")));
+        h.render(0.3, false, {mpc::MidiEvent::noteOn(0, 36, 100, 10)});
+        CHECK(!h.p->getBool(h.find("A Start/Stop")), "Pad C1 (36) waehlt das Sample und startet nichts (3.2)");
         const double t = h.sec();
-        h.render(1.5, false, {mpc::MidiEvent::noteOn(0, 36, 100, 10)});
-        CHECK(h.p->getBool(h.find("A Start/Stop")), "Pad C1 (36) startet Deck A");
+        h.render(1.5, false, {mpc::MidiEvent::noteOn(0, 47, 100, 10)});
+        CHECK(h.p->getBool(h.find("A Start/Stop")), "Pad 12 (47) startet Deck A");
         CHECK(std::fabs(h.freq(t + 0.9, 0.5) - 441.0) < 2.0, "laeuft mit %.2f Hz", h.freq(t + 0.9, 0.5));
         // hold with the strip (pitch bend non-zero and constant): the record stops under the "finger"
         mpc::MidiEvent pb; pb.size = 3; pb.data[0] = 0xE0; pb.data[1] = 0; pb.data[2] = 70; pb.sampleOffset = 0;
