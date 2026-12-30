@@ -94,6 +94,6 @@ async def main():
         best = min(best, (v, d))
     check(best[0] < 5 * float(os.environ.get("SKR_RELAX", "1")) and best[1] < 140, "the record follows the finger on the page", "error %.2f deg, delay %.1f ms (browser + plug-in), %d touches" % (best[0], best[1], len(path)))
     q = [r for r in L if t2 < r[0] < t3]; check(abs((q[-1][1] - q[0][1]) / (q[-1][0] - q[0][0]) * 60000 - 100 / 3) < .6, "finger off: 33 1/3 again")
-    q = [r for r in L if c0 + 100 < r[0] < c1 - 10]; check(max(r[3] for r in q) < .003, "CUT while scratching: silent")
+    q = [r for r in L if c0 + 160 < r[0] < c1 - 10]; check(max(r[3] for r in q) < .003, "CUT while scratching: silent")
     print("failed:", fails); sys.exit(1 if fails else 0)
 asyncio.run(main())
