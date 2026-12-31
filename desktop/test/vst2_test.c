@@ -71,7 +71,7 @@ int main (int argc, char** argv)
     CHECK (fx->flags & (1 << 4), "CanReplacing");
     CHECK (fx->flags & (1 << 5), "ProgramChunks");
     CHECK (fx->flags & 1, "HasEditor");
-    CHECK (fx->params == (feed ? 5 : 455), "params %d (as on the MPC)", fx->params);
+    CHECK (fx->params == (feed ? 5 : 579), "params %d (as on the MPC)", fx->params);
     CHECK (feed ? fx->programs >= 1 : fx->programs == 10, "programs %d (INIT, 6 lessons, 3 setups)", fx->programs);
     CHECK (fx->process != NULL, "processReplacing");
     fx->dispatch (fx, 0, 0, 0, NULL, 0);                   /* effOpen */

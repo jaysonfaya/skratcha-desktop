@@ -203,10 +203,11 @@ int main(int argc, char** argv)
         mpc::Plugin* p = au.p.get();
         p->set(find(p, "A Slot"), 7); p->set(find(p, "Slot"), 7); p->set(find(p, "Crossfader"), 0); p->set(find(p, "After Scratch"), 1);
         au.go(); nap(900);
-        skrdesk::PhoneServer srv; skrdesk::PhoneFile page{"/", "text/html", "<html>x</html>", 14};
-        skrdesk::PhoneHooks hk; hk.event = [p](int k, double v, double ns) { p->desktopPhone(k, v, ns); };
-        hk.state = [p] { char b[64]; std::snprintf(b, sizeof(b), "%.5f", p->desktopValue(0)); return std::string(b); }; hk.names = [] { return std::string("{}"); };
-        check(srv.start("424242", 18390, 10, &page, 1, hk), std::string("== ") + c.name);
+        skrdesk::PhoneServer srv;
+        skrdesk::PhoneHooks hk; hk.file = [](const std::string& n, std::string& d) { if (n != "index.html") return false; d = "<html>x</html>"; return true; };
+        hk.event = [p](int k, double v, double ns) { p->desktopPhone(k, v, ns); };
+        hk.state = [p] { char b[64]; std::snprintf(b, sizeof(b), "%.5f", p->desktopValue(0)); return std::string(b); };
+        check(srv.start("424242", 18390, 10, "0000000a", "PC", hk), std::string("== ") + c.name);
         if (&c == cs)
         {
             check(Phone::http(srv.port(), "GET / HTTP/1.1\r\nHost: x\r\n\r\n").find("<html>x") != std::string::npos, "the page is served");

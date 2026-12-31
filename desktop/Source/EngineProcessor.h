@@ -116,7 +116,7 @@ private:
     friend class EngineParam;
     std::unique_ptr<mpc::Plugin> eng;
     std::unique_ptr<skrdesk::PhoneLink> phone;
-    juce::String phCode;
+    juce::String phCode, phId;
     bool phWanted = false, phTried = false;
     std::vector<EngineParam*> hostParams;
     std::unique_ptr<std::atomic<uint32_t>[]> dirty;            /* engine -> host, bit per parameter */

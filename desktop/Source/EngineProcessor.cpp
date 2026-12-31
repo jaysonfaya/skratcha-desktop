@@ -10,6 +10,7 @@
  #include <juce_audio_devices/juce_audio_devices.h>
  #include "BinaryData.h"
  #include "skr_phone_link.h"
+ #include "WebData.h"
 #else
 namespace skrdesk { class PhoneLink {}; }
 #endif
@@ -492,8 +493,9 @@ juce::String EngineProcessor::phoneCode()
     if (phCode.isEmpty())
     {
         juce::StringArray l; l.addLines (phoneFile().loadFileAsString());
-        if (l.size() > 0 && l[0].trim().length() == 6 && l[0].trim().containsOnly ("0123456789")) { phCode = l[0].trim(); phWanted = l.size() > 1 && l[1].trim() == "AN"; }
-        else phCode = juce::String (100000 + juce::Random (juce::Time::getHighResolutionTicks() ^ juce::Time::currentTimeMillis()).nextInt (900000));
+        if (l.size() > 0 && l[0].trim().length() == 6 && l[0].trim().containsOnly ("0123456789")) { phCode = l[0].trim(); phWanted = l.size() > 1 && l[1].trim() == "AN"; if (l.size() > 2 && l[2].trim().length() == 8 && l[2].trim().containsOnly ("0123456789abcdef")) phId = l[2].trim(); }
+        if (phId.isEmpty()) phId = juce::String::toHexString (juce::Random::getSystemRandom().nextInt()).paddedLeft ('0', 8).substring (0, 8);
+        if (phCode.isEmpty()) phCode = juce::String (100000 + juce::Random (juce::Time::getHighResolutionTicks() ^ juce::Time::currentTimeMillis()).nextInt (900000));
     }
     return phCode;
 }
@@ -504,13 +506,19 @@ bool EngineProcessor::setPhone (bool on)
     if (on)
     {
         auto p = std::make_unique<skrdesk::PhoneLink> (*eng);
-        if (! p->start (phCode.toStdString())) { skr::log ("HANDY: kein freier Port (8390-8399)"); return false; }
+        p->file = [] (const std::string& name, std::string& data)      /* the web app travels inside the plug-in */
+        {
+            for (int i = 0; i < WebData::namedResourceListSize; ++i)
+                if (name == WebData::originalFilenames[i]) { int sz = 0; if (auto* d = WebData::getNamedResource (WebData::namedResourceList[i], sz)) { data.assign (d, (size_t) sz); return true; } }
+            return false;
+        };
+        if (! p->start (phCode.toStdString(), phId.toStdString(), "PC")) { skr::log ("HANDY: kein freier Port (8390-8399)"); return false; }
         skr::log ("HANDY an: http://" + juce::String (skrdesk::mainAddress()) + ":" + juce::String (p->srv.port()));
         phone = std::move (p);
     }
     else { phone.reset(); skr::log ("HANDY aus"); }
     phWanted = on;
-    phoneFile().replaceWithText (phCode + "\n" + (on ? "AN" : "AUS") + "\n");
+    phoneFile().replaceWithText (phCode + "\n" + (on ? "AN" : "AUS") + "\n" + phId + "\n");
     return true;
 }
 int EngineProcessor::phonePort() const { return phone != nullptr ? phone->srv.port() : 0; }

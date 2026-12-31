@@ -14,7 +14,8 @@ int main(int argc, char** argv)
     const int bs = 128; const double sr = 48000;
     p->internalSetSampleRate(sr); p->internalSetBlockSize(bs); p->internalResume();
     skrdesk::PhoneLink link(*p);
-    if (!link.start("424242")) return 3;
+    if (!link.start("424242", argc > 4 ? argv[4] : "00000001", argc > 5 ? argv[5] : "PC")) return 3;
+    if (FILE* nf = std::fopen((std::string(argv[1]) + "/names.txt").c_str(), "w")) { for (int i = 0; i < p->numParams(); ++i) std::fprintf(nf, "%s\n", p->param(i).name.c_str()); std::fclose(nf); }
     std::printf("http://127.0.0.1:%d/?k=424242\n", link.srv.port()); std::fflush(stdout);
     FILE* log = std::fopen(argv[3], "w"); std::vector<float> L(bs), R(bs); float* o[2] = {L.data(), R.data()};
     const auto t0 = std::chrono::steady_clock::now(); const double secs = std::atof(argv[2]);

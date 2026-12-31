@@ -19,8 +19,8 @@ permissions:
   contents: write
 
 env:
-  VERSION: 1.6.0
-  MPC_REF: 7e3c896bc382626f76c8b3d8fd0d69886fe730ea
+  VERSION: 1.7.0
+  MPC_REF: 0e3d37bb4d39acbc94c16b5fd8408dfd40b11bea
   SDK_REF: febd2ca5bd9eb16c4a412837196e145566bc981b
 
 jobs:
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: MPC reference (jaysonfaya/skratcha 3.1.1) and the official MPC Plugin SDK
+      - name: MPC reference (jaysonfaya/skratcha) and the official MPC Plugin SDK
         run: |
           git clone -q https://github.com/jaysonfaya/skratcha ref && git -C ref checkout -q $MPC_REF
           git clone -q https://github.com/inmusic-software/mpc-plugin-builder-sdk sdk && git -C sdk checkout -q $SDK_REF
@@ -68,7 +68,8 @@ jobs:
         run: |
           ./build/skr_phone_test /tmp/skr_phone
           pip install -q playwright
-          python3 desktop/test/phone_page_test.py ./build/skr_phone_demo plugin/Content/Samples shots
+          g++ -O2 -std=c++17 -w -I sdk/framework -I plugin/src -o phone_mpc tools/phone_mpc.cpp -ldl -lpthread
+          python3 desktop/test/phone_page_test.py ./build/skr_phone_demo ./phone_mpc plugin/Content shots
       - name: Skin for MPC 2.x (layout must stay identical)
         run: python3 desktop/tools/skin_2x.py plugin/skins/TUI.json /tmp/TUI2x.json
       - name: Host tests (VST3, VST2) and screenshots

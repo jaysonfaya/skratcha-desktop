@@ -6,7 +6,7 @@
 #   cmake -S desktop -B build -DCMAKE_BUILD_TYPE=Release       (JUCE is fetched, or -DJUCE_DIR=<checkout>)
 #   cmake --build build --config Release
 cmake_minimum_required(VERSION 3.22)
-project(SkratchaDesktop VERSION 1.6.0 LANGUAGES C CXX)
+project(SkratchaDesktop VERSION 1.7.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 cmake_policy(SET CMP0091 NEW)
@@ -126,7 +126,9 @@ juce_add_binary_data(SkratchaSkin NAMESPACE SkinData HEADER_NAME SkinData.h
   SOURCES ${ROOT}/plugin/skins/TUI.json ${ROOT}/tools/fonts/TitilliumWeb-Bold.ttf ${SKIN_PNGS})
 file(GLOB SKR_SAMPLES ${ROOT}/plugin/Content/Samples/*.wav)
 juce_add_binary_data(SkratchaSamples SOURCES ${SKR_SAMPLES})
-set_target_properties(SkratchaSkin SkratchaSamples PROPERTIES POSITION_INDEPENDENT_CODE ON)
+file(GLOB SKR_WEB ${ROOT}/plugin/Content/Web/*)
+juce_add_binary_data(SkratchaWeb NAMESPACE WebData HEADER_NAME WebData.h SOURCES ${SKR_WEB})
+set_target_properties(SkratchaSkin SkratchaSamples SkratchaWeb PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(SKR_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0
              JUCE_STANDALONE_FILTER_WINDOW_USE_KIOSK_MODE=0 ${SKR_LINUX_DEFS})
@@ -183,7 +185,7 @@ skr_plugin(Skratcha "SKRATCHA" JJsK TRUE skr_engine)
 target_sources(Skratcha PRIVATE Source/EngineProcessor.cpp Source/SkratchaEditor.cpp Source/TuiView.cpp third_party/qrcodegen/qrcodegen.c)
 target_include_directories(Skratcha PRIVATE third_party/qrcodegen)
 target_compile_definitions(Skratcha PUBLIC SKR_IS_FEED=0)
-target_link_libraries(Skratcha PRIVATE SkratchaSkin SkratchaSamples)
+target_link_libraries(Skratcha PRIVATE SkratchaSkin SkratchaSamples SkratchaWeb)
 
 # FEED: on the MPC its id is JJsF; on the desktop JJsF already belongs to SUPA FILTA Desktop, so FEED is JJkF here
 skr_plugin(SkratchaFeed "SKRATCHA FEED" JJkF FALSE feed_engine)
@@ -208,5 +210,5 @@ if(SKR_TESTS)
   if(NOT MSVC)
     target_compile_definitions(skr_ui_shot PRIVATE _GLIBCXX_ASSERTIONS=1)
   endif()
-  target_link_libraries(skr_ui_shot PRIVATE skr_engine SkratchaSkin SkratchaSamples juce::juce_audio_utils juce::juce_audio_devices PUBLIC juce::juce_recommended_config_flags)
+  target_link_libraries(skr_ui_shot PRIVATE skr_engine SkratchaSkin SkratchaSamples SkratchaWeb juce::juce_audio_utils juce::juce_audio_devices PUBLIC juce::juce_recommended_config_flags)
 endif()

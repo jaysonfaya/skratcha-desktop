@@ -1,7 +1,7 @@
-# SKRATCHA Desktop 1.6.0 – JJ DA PLUG
+# SKRATCHA Desktop 1.7.0 – JJ DA PLUG
 
 Zwei Scratch-Plattenspieler mit Battle-Crossfader, Browser, Scratch-Lehrer und Denon-SC6000M-Anbindung. Es ist dieselbe
-Engine wie SKRATCHA 3.2.0 auf der MPC Live, hier als VST3, VST2 (für MPC 2), AU und Standalone. Dazu kommt
+Engine wie SKRATCHA 3.3.0 auf der MPC Live, hier als VST3, VST2 (für MPC 2), AU und Standalone. Dazu kommt
 **SKRATCHA FEED**: ein Effekt für jede Spur, damit SKRATCHA sie aufnehmen oder live scratchen kann.
 
 ## Installation
@@ -62,7 +62,14 @@ speichern.
   14 DECK B, 15 REVERSE, 16 SLIP.
 - Pitch Bend = Touch Strip (Hand auf der Platte), Mod Wheel ebenso.
 
-## Mit dem Handy scratchen (neu in 1.4)
+## Mit dem Handy scratchen
+
+**Neu in 1.7:** Das Handy zeigt genau denselben Bildschirm wie das Plugin: DECK mit allen drei Ansichten und zehn Looks,
+BROWSER mit Ziehen auf die Pads, LIVE, LERNEN, SETUP. Immer quer; hältst du das Handy hoch, liegt das Bild auf der Seite.
+Mehrere Finger gleichzeitig gehen (Platte, CUT und Crossfader). CUT wirkt, solange der Finger drauf ist.
+
+**Eine App für PC und MPC:** Unten rechts in der App steht, womit du gerade scratchst. Antippen zeigt alle SKRATCHAs im
+Netz (MPC ab SKRATCHA 3.3). Beim ersten Wechsel fragt die App einmal nach dem Code des anderen Geräts.
 
 1. Oben rechts auf **HANDY** tippen. Es ist sofort an. Fragt die Windows-Firewall, den Zugriff für **private Netzwerke** zulassen.
 2. Den **QR-Code** mit der Handy-Kamera scannen. Handy und Computer müssen im selben Netz sein. Findet das Handy nichts, im

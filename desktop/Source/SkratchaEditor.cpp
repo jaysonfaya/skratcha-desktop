@@ -297,9 +297,9 @@ void PhonePanel::paint (juce::Graphics& g)
                           : (en ? "WAITING FOR THE PHONE" : "WARTET AUF DAS HANDY"), 820, (int) y, 400, 40, juce::Justification::centredRight);
     }
     f (18, false); g.setColour (juce::Colour (0xffc9ccd2));
-    g.drawFittedText (en ? "The phone must be in the same network as this computer. If Windows asks, allow access for private networks. Fastest: iPhone by USB cable with Personal Hotspot on."
-                         : juce::String::fromUTF8 ("Das Handy muss im selben Netz sein wie dieser Computer. Fragt Windows nach, den Zugriff f\xc3\xbcr private Netzwerke zulassen. Am schnellsten: iPhone per USB-Kabel mit pers\xc3\xb6nlichem Hotspot."),
-                      560, 540, 660, 70, juce::Justification::topLeft, 3);
+    g.drawFittedText (en ? "The phone shows this screen; its key PC / MPC switches to the MPC. Phone and computer must be in the same network. If Windows asks, allow access for private networks. Fastest: iPhone by USB cable with Personal Hotspot on."
+                         : juce::String::fromUTF8 ("Das Handy zeigt diesen Bildschirm, seine Taste PC / MPC schaltet zur MPC um. Handy und Computer brauchen dasselbe Netz. Fragt Windows nach, den Zugriff f\xc3\xbcr private Netzwerke zulassen. Am schnellsten: iPhone per USB-Kabel mit pers\xc3\xb6nlichem Hotspot."),
+                      560, 524, 660, 92, juce::Justification::topLeft, 4);
 }
 void PhonePanel::mouseDown (const juce::MouseEvent& e)
 {
